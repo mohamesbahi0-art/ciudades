@@ -109,7 +109,7 @@ def ver_y_elegir(candidatos, cuantos=6):
     from bots.comun import gemini
     anterior = privado.leer(os.path.join("estado", "clips", "para_grabar.json"), {}) or {}
     lista = anterior.get("momentos", [])
-    vistos = {m["video"] for m in lista}
+    vistos = {m["video"] for m in lista if m.get("video")}   # los del Recolector (A-…) no traen vídeo de YouTube
     # 2 vídeos como mucho por creador, los creadores con más suscriptores primero, vídeos de 20 s a 20 min
     por_creador, elegidos = {}, []
     # mitad GTA 6 y mitad GTA 5 (para las parejas del versus), y dentro de cada uno los más famosos primero
@@ -124,7 +124,8 @@ def ver_y_elegir(candidatos, cuantos=6):
         elegidos.append(c)
         if len(elegidos) >= cuantos:
             break
-    numero = max([int(m["codigo"][2:]) for m in lista] + [0])
+    numero = max([int(m["codigo"][2:]) for m in lista if str(m.get("codigo", "")).startswith("C-")
+                  and m["codigo"][2:].isdigit()] + [0])
     for c in elegidos:
         try:
             r = gemini.ver_youtube(f"https://www.youtube.com/watch?v={c['id']}",
