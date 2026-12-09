@@ -1,0 +1,44 @@
+# El Reloj: desde el 3 de diciembre GitHub se salta casi todos los turnos programados (la fábrica pasó de ~23 rondas al
+# día a 2), pero los que se lanzan «a mano» salen siempre al momento. El Reloj se queda despierto unas 5 h 40 min, lee
+# el horario (cron) de cada turno y, cuando le toca, lo lanza a mano (herramientas/reloj.py). Si el turno ya arrancó
+# hace poco, no lo repite. Antes de acabar se relanza a sí mismo; su horario de aquí abajo es solo la reserva por si la
+# cadena se rompe (y la del Reloj de Cloudflare, si está puesto). Gratis: el repositorio es público.
+# Este registro es PÚBLICO: solo salen los ficheros de los turnos y la hora.
+name: Reloj
+on:
+  schedule:
+    - cron: "2 */2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: reloj
+  cancel-in-progress: false
+jobs:
+  reloj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/workflows
+            herramientas/reloj.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lanzar cada turno a su hora
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python herramientas/reloj.py --minutos 340
+      - name: Relanzar el Reloj
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for i in 1 2 3; do
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/reloj.yml/dispatches" -f ref="${{ github.ref_name }}" && exit 0
+            sleep 10
+          done
+          exit 1
