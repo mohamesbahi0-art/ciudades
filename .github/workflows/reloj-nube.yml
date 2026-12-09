@@ -1,7 +1,7 @@
 # Despliega el Reloj de reserva en Cloudflare Workers (reloj-nube/): cada 10 minutos mira que el Reloj de GitHub esté
 # en marcha y que la fábrica no lleve más de 50 minutos parada, y si no, los lanza. Gratis.
 # Necesita dos llaves en los secretos de GitHub:
-#   - Cloudflare: CLOUDFLARE_WORKERS_TOKEN (o la de la app, CLOUDFLARE_PAGES_TOKEN, si tiene «Workers Scripts: Edit»)
+#   - Cloudflare: CLOUDFLARE_WORKERS_TOKEN (o CLOUDFLARE_PAGES_TOKEN / CLOUDFLARE_AI_TOKEN si tienen «Workers Scripts: Edit»)
 #     y CLOUDFLARE_ACCOUNT_ID;
 #   - GitHub: RELOJ_GH_TOKEN (o PANEL_GH_TOKEN si tiene «Actions: Read and write» sobre este repositorio).
 # Si falta alguna o no tiene permiso, termina en verde con un aviso: el Reloj de GitHub sigue igual.
@@ -35,14 +35,15 @@ jobs:
           node-version: "22"
       - name: Desplegar
         env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN || secrets.CLOUDFLARE_PAGES_TOKEN }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN || secrets.CLOUDFLARE_PAGES_TOKEN || secrets.CLOUDFLARE_AI_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GHT: ${{ secrets.RELOJ_GH_TOKEN || secrets.PANEL_GH_TOKEN }}
           REPO: ${{ github.repository }}
           WRANGLER_SEND_METRICS: "false"
         run: |
           if [ -z "$CF_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$GHT" ]; then
-            echo "::notice::Faltan llaves para el Reloj de reserva; el Reloj de GitHub sigue igual."; exit 0
+            falta=""; [ -z "$CF_TOKEN" ] && falta="$falta CLOUDFLARE_WORKERS_TOKEN"; [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && falta="$falta CLOUDFLARE_ACCOUNT_ID"; [ -z "$GHT" ] && falta="$falta RELOJ_GH_TOKEN"
+            echo "::notice::Faltan llaves para el Reloj de reserva:$falta. El Reloj de GitHub sigue igual."; exit 0
           fi
           # ¿La llave de GitHub puede lanzar turnos? Se prueba relanzando el propio Reloj (si ya corre, espera su turno).
           codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
