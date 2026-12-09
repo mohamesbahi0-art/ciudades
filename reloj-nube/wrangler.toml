@@ -1,0 +1,9 @@
+# El Reloj de reserva en Cloudflare Workers (gratis). Lo despliega .github/workflows/reloj-nube.yml.
+# Ni el repositorio ni la llave van aquí: el despliegue pone REPO con --var y GH_TOKEN como secreto del Worker.
+name = "reloj-fabrica"
+main = "worker.js"
+compatibility_date = "2025-03-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/10 * * * *"]
