@@ -183,6 +183,10 @@ def falso(texto, imagenes=(), **kw):
         return {"voto": "inocente", "nota": 85, "porque": "engancha"}
     if "Escribe los dos alegatos" in texto:
         return {"defensa": "Engancha.", "fiscalia": "Podría ser más corto.", "fallos_graves": []}
+    if "Tres jueces deciden" in texto and VISTO.get("nota_jueces"):     # se queda cerca de la nota mínima
+        n = VISTO["nota_jueces"]
+        return {"votos": [{"juez": j, "voto": "no_sube", "nota": n, "razon": "le falta un poco"}
+                          for j in ("gancho", "reloj", "calle")], "consejo": "quita la interfaz del segundo 3"}
     if "Tres jueces deciden" in texto:
         return {"votos": [{"juez": "gancho", "voto": "sube", "nota": 95, "razon": "bien"},
                           {"juez": "reloj", "voto": "sube", "nota": 94, "razon": "bien"},
@@ -246,7 +250,7 @@ def color(video, segundo, x, y):
 def turno_de(clave):
     salida = os.path.join(TMP, f"trabajo-{clave}")
     codigo = turno.main(["--canal", clave, "--salida", salida])
-    carpeta = os.path.join(salida, os.listdir(salida)[0])
+    carpeta = os.path.join(salida, sorted(os.listdir(salida))[-1])
     resumen = json.load(open(os.path.join(carpeta, "resumen.json"), encoding="utf-8"))
     videos = [os.path.join(carpeta, f) for f in os.listdir(carpeta) if f.endswith(".mp4")]
     guion = json.load(open(os.path.join(carpeta, "guion.json"), encoding="utf-8"))
@@ -354,6 +358,36 @@ comprobar(momento("M-1")["estado"] == "usado" and "🎬 Clip: Creador Nuevo" in 
 
 # 4. Sin videoteca, como siempre
 comprobar(not videoteca.suficientes(privado.canal("terror")), "un canal sin videoteca sigue con sus dibujos")
+
+# 4b. Un vídeo de la Videoteca que se queda cerca de la nota mínima no se tira: se rehace ESE vídeo
+from bots.juzgado import tribunal  # noqa: E402
+cerca = tribunal.minima(privado.canal("gta")) - 3
+VISTO["nota_jueces"] = cerca
+ideas_antes = len(VISTO["ideas"])
+codigo, resumen, videos, guion = turno_de("gta")
+pend = turno.arreglo_pendiente("gta", "tomas")
+comprobar(codigo == 0 and resumen.get("destino_resultado") != "subido" and pend and pend.get("version") == 3
+          and pend.get("tipo") == "tomas", f"a {cerca}/100 no se sube y queda apuntada la versión 3 ({pend and pend.get('version')})")
+comprobar("REHAZ ESTE VÍDEO (versión 2)" in VISTO["guiones"][-1] and "quita la interfaz" in VISTO["guiones"][-1]
+          and "Escribe un guion distinto" not in VISTO["guiones"][-1],
+          "la segunda oportunidad corrige el mismo guion con lo que dijeron los jueces")
+comprobar(turno.arreglo_pendiente("gta", "estudio") is None, "un turno animado no coge el arreglo de la Videoteca")
+turno._guardar_arreglo("gta", None)            # lo que hace un turno animado al acabar: no lo borra
+comprobar(turno.arreglo_pendiente("gta", "tomas"), "ni lo borra")
+VISTO["nota_jueces"] = None
+ideas_antes = len(VISTO["ideas"])
+codigo, resumen, videos, guion = turno_de("gta")
+comprobar(codigo == 0 and resumen.get("version") == 3 and len(VISTO["ideas"]) == ideas_antes
+          and "REHAZ ESTE VÍDEO (versión 3)" in VISTO["guiones"][-1] and resumen.get("destino_resultado") == "subido",
+          f"en el turno siguiente va lo primero, sin Sala de Ideas, y aprobado se sube ({resumen.get('destino_resultado')})")
+comprobar(turno.arreglo_pendiente("gta", "tomas") is None, "aprobado, ya no queda nada por arreglar")
+VISTO["nota_jueces"] = cerca - 10
+reportero.noticias = lambda b, idioma="es", pais="ES", dias=4: [
+    {"titulo": f"Otra noticia de GTA 6, la {i}", "fuente": "Fuente", "fecha": "2026-11-24 10:00", "enlace": ""} for i in range(3)]
+codigo, resumen, videos, guion = turno_de("gta")
+comprobar(turno.arreglo_pendiente("gta") is None and "REHAZ" not in VISTO["guiones"][-1],
+          "lejos de la nota, se tira y se escribe otro distinto, como siempre")
+VISTO["nota_jueces"] = None
 
 # 5. Dos rondas tocan la videoteca a la vez: no se pierde ninguna toma ni ningún uso
 junto = privado.fusionar("estado/clips/videoteca.json",

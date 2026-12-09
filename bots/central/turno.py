@@ -408,6 +408,7 @@ ARREGLOS = os.path.join("estado", "arreglos")      # el vídeo de cada cuenta qu
 NOTA_PARA_ARREGLAR = 72       # desde esta nota, un vídeo suspendido se rehace corrigiendo sus fallos (no se tira)
 VERSIONES = 3                 # el vídeo y hasta 2 versiones corregidas; si ni así llega, tema nuevo
 CADUCA_ARREGLO = 20           # horas que un arreglo pendiente espera su turno
+MARGEN_TOMAS = 5              # canales de la Videoteca: el que se queda a 5 puntos o menos de la nota mínima se arregla
 
 
 def _guion_a_mano(clave, a):
@@ -425,11 +426,14 @@ def _ruta_arreglo(clave):
     return os.path.join(ARREGLOS, f"{privado.alias(clave)}.json")
 
 
-def arreglo_pendiente(clave):
+def arreglo_pendiente(clave, tipo=None):
     """El vídeo de esta cuenta que se quedó cerca de la nota en el turno anterior y espera su versión corregida
-    (None si no hay o si ya es viejo). Lo usa también la fábrica al planear: los arreglos van antes que lo nuevo."""
+    (None si no hay o si ya es viejo). Lo usa también la fábrica al planear: los arreglos van antes que lo nuevo.
+    `tipo`: "tomas" (los de la Videoteca), "estudio" (los animados) o None (cualquiera)."""
     d = privado.leer(_ruta_arreglo(clave), {}) or {}
     if not d.get("guion") or d.get("clave") not in (None, clave):     # el alias puede pasar a otra cuenta: se comprueba
+        return None
+    if (tipo == "tomas") != (d.get("tipo") == "tomas") and tipo is not None:
         return None
     try:
         hecho = dt.datetime.strptime(d.get("fecha", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
@@ -440,8 +444,13 @@ def arreglo_pendiente(clave):
     return d
 
 
-def _guardar_arreglo(clave, arreglar):
-    """Deja apuntado (o borra, con None) el vídeo que hay que rehacer en el siguiente turno de la cuenta."""
+def _guardar_arreglo(clave, arreglar, tipo="estudio"):
+    """Deja apuntado (o borra, con None) el vídeo que hay que rehacer en el siguiente turno de la cuenta. Al borrar,
+    solo borra el de su `tipo`: un turno animado no tira el arreglo pendiente de la Videoteca, ni al revés."""
+    if not arreglar:
+        antes = privado.leer(_ruta_arreglo(clave), {}) or {}
+        if antes.get("guion") and (tipo == "tomas") != (antes.get("tipo") == "tomas"):
+            return
     if arreglar:
         antes = privado.leer(_ruta_arreglo(clave), {}) or {}
         misma = antes.get("guion") and antes.get("titulo") == arreglar.get("titulo") and antes.get("version") == arreglar.get("version")
@@ -485,7 +494,7 @@ def _turno_estudio(clave, canal, cuadernos, nombres, trabajo, paso, resumen, a, 
         acepta_arreglo = "arreglar" in inspect.signature(formato.guionizar).parameters
     except (TypeError, ValueError):
         acepta_arreglo = False
-    arreglar = None if a.prueba or not acepta_arreglo else arreglo_pendiente(clave)   # lo que quedó del turno anterior
+    arreglar = None if a.prueba or not acepta_arreglo else arreglo_pendiente(clave, "estudio")   # lo del turno anterior
     aplazado = None                                # el arreglo que espera mientras va primero un guion a mano
     if arreglar and a_mano.cuantos(clave):         # primero los guiones escritos a mano; el arreglo sigue apuntado
         aplazado, arreglar = arreglar, None
@@ -762,8 +771,18 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
     resumen.update(formato="versus_clips" if canal.get("tipo") == "versus" else "clips", tomas=len(disponibles))
     paso("escritor", f"esta vez con clips de verdad: {len(disponibles)} tomas en la videoteca")
     catalogo = "TOMAS DE JUEGO DISPONIBLES (el vídeo solo puede enseñar esto):\n" + videoteca.catalogo(disponibles)
+    # el que se queda cerca de la nota mínima no se tira: se rehace ESE vídeo corrigiendo lo que vieron los jueces
+    minimo = tribunal.minima(canal)
+    umbral = minimo - int(canal.get("margen_arreglo_tomas", ajustes.get("margen_arreglo_tomas", MARGEN_TOMAS)))
+    versiones = int(ajustes.get("versiones_por_video", VERSIONES))
+    arreglar = None if a.prueba else arreglo_pendiente(clave, "tomas")    # lo que quedó del turno anterior
+    if arreglar and int(arreglar.get("version") or 2) > versiones:
+        arreglar = None
     idea, id_idea = None, None
-    if ajustes.get("sala_ideas", True):
+    if arreglar:
+        paso("escritor", f"primero, arreglar «{arreglar.get('titulo', '')}» (se quedó en "
+             f"{(arreglar.get('veredicto') or {}).get('total', '-')}/100)", "primero, arreglar el vídeo que se quedó cerca")
+    elif ajustes.get("sala_ideas", True):
         try:
             propuestas = escritor.ideas(canal, lecciones, privado.titulos_recientes(clave),
                                         f"{fuentes}\n\n{catalogo}" if fuentes else catalogo)
@@ -775,15 +794,25 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
     reglas_juez = cuadernos["juez_guardia"].para_el_prompt() + "\n- " + clips.REGLA
     hoy = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d-%H%M")
     aviso_juez, v, video, segundos, id_guion, g = "", {}, None, 0.0, None, {}
+    version = 1
     for intento in (1, 2):
-        if intento == 2:
-            paso("escritor", "segunda oportunidad: lo reescribe con el consejo del Juez")
-        paso("escritor", "escribiendo el guion con las tomas")
-        g = videoteca.guionizar(canal, disponibles, lecciones + aviso_juez, privado.titulos_recientes(clave), fuentes, idea)
-        g, vale = _jurado_guion(clave, canal, g, paso, a, alegatos=_alegatos_idea(id_idea),
-                                reescribir=lambda extra: videoteca.guionizar(
-                                    canal, disponibles, lecciones + aviso_juez + extra, privado.titulos_recientes(clave),
-                                    fuentes, idea))
+        version = int(arreglar.get("version") or 2) if arreglar else 1
+        if arreglar:
+            paso("escritor", f"versión {version}: rehace el mismo vídeo corrigiendo uno por uno los fallos de los jueces")
+            g = videoteca.guionizar(canal, disponibles, lecciones, privado.titulos_recientes(clave), fuentes, idea,
+                                    arreglar=arreglar)
+            g.update(version=version, arreglo_de=arreglar.get("titulo"))
+            vale = True                    # el Jurado ya dio por bueno ese guion: no se reúne otra vez por un arreglo
+        else:
+            if intento == 2:
+                paso("escritor", "segunda oportunidad: lo reescribe con el consejo del Juez")
+            paso("escritor", "escribiendo el guion con las tomas")
+            g = videoteca.guionizar(canal, disponibles, lecciones + aviso_juez, privado.titulos_recientes(clave), fuentes,
+                                    idea)
+            g, vale = _jurado_guion(clave, canal, g, paso, a, alegatos=_alegatos_idea(id_idea),
+                                    reescribir=lambda extra: videoteca.guionizar(
+                                        canal, disponibles, lecciones + aviso_juez + extra,
+                                        privado.titulos_recientes(clave), fuentes, idea))
         if not vale:
             paso("subidor", "el jurado popular no se convence con el guion: no se graba (se ahorra la voz)")
             resumen.update(titulo=g.get("titulo"), destino_resultado="suspendido",
@@ -818,9 +847,15 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
         paso("juez_guardia", "juzgando el vídeo")
         v = tribunal.juzgar(video, g, canal, reglas_juez, os.path.join(trabajo, f"juicio{intento}"),
                             audio=os.path.join(trabajo, "voz.mp3"), prueba=a.prueba)
-        _sin_juez(v, a, paso, sala=dict(resumen=resumen, clave=clave, video=video, g=g, segundos=segundos,
-                                        id_guion=id_guion, intento=intento))
+        try:
+            _sin_juez(v, a, paso, sala=dict(resumen=resumen, clave=clave, video=video, g=g, segundos=segundos,
+                                            id_guion=id_guion, intento=intento))
+        except _Hecho:                      # esta versión ya espera juez en la Sala: no queda nada por arreglar
+            if arreglar and not a.prueba:
+                _guardar_arreglo(clave, None, tipo="tomas")
+            raise
         v["intento"] = intento
+        v["version"] = version
         id_tribunal = tribunal.guardar_juicio(clave, g, v, prueba=a.prueba)
         id_juicio = cuadernos["juez_guardia"].apuntar("juicio", {"canal": clave, "guion": id_guion,
                                                                  "veredicto": v["veredicto"], "total": v.get("total")})
@@ -829,17 +864,47 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
              f"{v['veredicto']} ({v.get('total', '-')}/100)")
         resumen.update(titulo=g["titulo"], veredicto=v["veredicto"], nota=v.get("total"), consejo=v.get("consejo"),
                        juicio=id_juicio, segundos=round(segundos, 1), intento=intento, fallos=v.get("fallos_graves"),
-                       tribunal=v.get("tribunal"), juicio_app=id_tribunal, juicio_idea=id_idea)
+                       tribunal=v.get("tribunal"), juicio_app=id_tribunal, juicio_idea=id_idea, version=version)
+        arreglar = None if v["veredicto"] == "aprobado" or a.prueba else _arreglo_tomas(g, v, version, umbral, versiones,
+                                                                                         minimo, arreglar)
         if v["veredicto"] == "aprobado" or a.prueba or not ajustes.get("segunda_oportunidad", True):
             break
+        if arreglar:
+            paso("juez_guardia", f"se queda en {v.get('total')}/100, cerca de la nota: no se tira, se rehace corrigiendo "
+                 f"lo que han visto los jueces (versión {arreglar['version']})")
+            continue
         aviso_juez = (f"\n- (Juez de guardia, sobre la versión anterior, suspendida con {v.get('total', '-')}/100) "
                       f"{v.get('consejo', '')} Fallos: {', '.join(v.get('fallos_graves') or []) or 'ninguno grave'}. "
                       "Escribe un guion distinto que lo corrija.)")
+    if not a.prueba:                    # lo que quede por arreglar es lo primero del siguiente turno de la cuenta
+        try:
+            _guardar_arreglo(clave, arreglar, tipo="tomas")
+            if arreglar:
+                resumen["arreglo_pendiente"] = {"version": arreglar.get("version"), "titulo": arreglar.get("titulo")}
+        except Exception as e:
+            paso("escritor", f"no he podido apuntar el arreglo pendiente ({type(e).__name__})")
     g = _coliseo(clave, canal, g, v, paso, a, resumen)
     _destino(clave, canal, video, g, v, segundos, id_guion, cuadernos, ajustes, paso, a, resumen)
     if v.get("veredicto") == "aprobado" and not a.prueba:
         videoteca.apuntar_usos(g.get("tomas_usadas") or [])
     resumen["resultado"] = "hecho"
+
+
+def _arreglo_tomas(g, v, version, umbral, versiones, minimo, antes):
+    """¿Se rehace este vídeo de la Videoteca? Solo si se queda cerca de la nota mínima y quedan versiones. Si un arreglo
+    sale peor que el vídeo del que venía, se vuelve a partir del bueno, sabiendo qué no repetir."""
+    nota = v.get("total")
+    if not isinstance(nota, (int, float)) or nota < umbral or version >= versiones or v.get("veredicto") == "sin_juicio":
+        return None
+    anterior = ((antes or {}).get("veredicto") or {}).get("total")
+    if antes and isinstance(anterior, (int, float)) and nota < anterior:
+        return dict(antes, version=version + 1,
+                    no_repetir=(antes.get("no_repetir") or []) + [str(v.get("consejo") or "")[:300]])
+    veredicto = {k: v.get(k) for k in ("total", "consejo", "fallos_graves", "fiscalia", "defensa", "publico_resumen")}
+    veredicto["votos"] = [{k: x.get(k) for k in ("juez", "nota", "razon")} for x in v.get("votos") or []]
+    guion = {k: g.get(k) for k in ("titulo", "texto_pantalla", "escenas", "hashtags", "idea") if g.get(k) is not None}
+    return {"tipo": "tomas", "guion": guion, "veredicto": veredicto, "version": version + 1, "minimo": minimo,
+            "titulo": g.get("titulo"), "no_repetir": (antes or {}).get("no_repetir") or []}
 
 
 def main(argv=None):

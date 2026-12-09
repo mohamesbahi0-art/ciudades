@@ -383,7 +383,24 @@ def _arreglar(g, lista, versus):
     return g
 
 
-def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None):
+def _texto_arreglo(arreglar):
+    """Lo que necesita el Escritor para rehacer ESE vídeo: su guion y lo que le vieron los jueces y el público."""
+    ver = arreglar.get("veredicto") or {}
+    votos = " ".join(f"{x.get('juez')}: {str(x.get('razon') or '')[:300]}" for x in (ver.get("votos") or [])[:3])
+    no_repetir = "".join(f"\n- No repitas esto, que salió peor: {x}" for x in arreglar.get("no_repetir") or [] if x)
+    return (f"\nREHAZ ESTE VÍDEO (versión {arreglar.get('version', 2)}): sacó {ver.get('total', '-')}/100 y para "
+            f"publicarse necesita {arreglar.get('minimo', '-')}. Se ha quedado cerca: NO cambies de tema ni de idea. "
+            "Corrige uno por uno los fallos que dicen los jueces y el público, y deja igual lo que funciona. Cambia "
+            "por otras del catálogo las tomas que tengan fallos (interfaz, marcas de agua, textos de otros, cosas que "
+            "no casan con lo que dice la voz). Puedes mejorar el título y el gancho.\n"
+            f"GUION ANTERIOR:\n{json.dumps(arreglar.get('guion') or {}, ensure_ascii=False)[:6000]}\n"
+            f"LO QUE DIJERON: consejo: {ver.get('consejo') or '-'}\nFallos graves: "
+            f"{', '.join(ver.get('fallos_graves') or []) or 'ninguno'}\nFiscalía: {str(ver.get('fiscalia') or '-')[:600]}\n"
+            f"Defensa (lo que funciona): {str(ver.get('defensa') or '-')[:400]}\nJueces: {votos or '-'}\n"
+            f"Público: {str(ver.get('publico_resumen') or '-')[:600]}{no_repetir}\n")
+
+
+def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, arreglar=None):
     from bots.central import escritor
     versus = canal.get("tipo") == "versus"
     texto = GUION.format(
@@ -393,7 +410,8 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None):
         lecciones=lecciones or "- (nada todavía)", titulos="\n".join(f"- {t}" for t in titulos) or "- (ninguno todavía)",
         fuentes=f"\nFUENTES (lo único que puedes contar como hecho, además de lo que se ve):\n{fuentes}\n" if fuentes else "",
         catalogo=catalogo(lista), escena=ESCENA_VERSUS if versus else ESCENA_UNO,
-        idea=(f"\nLa Sala de Ideas ha elegido ESTA idea: escribe su guion con las tomas.\nIdea: {idea.get('idea')}\n"
+        idea=_texto_arreglo(arreglar) if arreglar else
+             (f"\nLa Sala de Ideas ha elegido ESTA idea: escribe su guion con las tomas.\nIdea: {idea.get('idea')}\n"
               f"Título propuesto: {idea.get('titulo')}\nGancho: {idea.get('gancho')}\n") if idea else "",
         fuentes_usadas=',\n  "fuentes_usadas": ["los números de las fuentes usadas"]' if fuentes else "",
         pal_escena=PALABRAS_ESCENA[versus],
