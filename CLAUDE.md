@@ -48,6 +48,11 @@ Las claves y los permisos van en los secretos de GitHub. Los datos privados (la 
   - **El portero**, en `panel/` (Functions; contrato en `panel/API.md`; `panel.yml` lo despliega con `CLOUDFLARE_PAGES_TOKEN`, `PANEL_GH_TOKEN` y `PANEL_CLAVE`). Da `app/datos/*.json` del privado, guarda lo que hace el dueño en `entrada/*.json` del privado, sube sus vídeos a la estantería «buzon-app» y sirve los vídeos de las estanterías.
   - **El Comisario automático** (`bots/app/comisario.py`, `app.yml` cada 15 min o con `peticiones/app.json`), que hace lo que hacían las rondas de Claude de `RONDA.md`: rehace la foto de la app (con `app/base/` del privado), aplica las entradas, lleva los vídeos de «buzon-app» a sus ramas `juicio/`/`buzon/`, pasa la charla y las órdenes al buzón del Cerebro y deja lo que solo puede hacer Claude en `estado/app/para_claude.json` (míralo cuando el dueño diga que algo no va).
 - `.github/workflows/`: los turnos que corren solos en GitHub, aunque Claude y el ordenador estén apagados:
+  - `reloj.yml`: el Reloj. GitHub se salta casi todos los turnos programados desde el 3 dic, así que el Reloj se queda
+    despierto ~5 h 40 min, lanza a mano (`workflow_dispatch`) cada turno a la hora de su `cron` (si no arrancó hace poco) y
+    se relanza solo (`herramientas/reloj.py`, prueba en `pruebas/simulacro_reloj.py`). Un turno nuevo con horario necesita
+    `workflow_dispatch` y, si lleva `if: github.actor != 'github-actions[bot]'`, la excepción `|| github.event_name == 'workflow_dispatch'`.
+    Ya no hace falta «despertar la fábrica» con commits.
   - `fabrica.yml`: cada media hora, 24/7 (minutos 17 y 47), en cuatro líneas a la vez; también con `peticiones/fabrica.json` (`{"solo": "gta", "maximo": 1}`).
   - `revisar-canales.yml`: cada 3 horas (minuto 37): Jefes de canal y Analista.
   - `derechos.yml`: cada día (10:29 UTC): Derechos Sociales (Doctora, Equipo de mejora, Defensora, Guía, Psicóloga y Jefe) cuidan de los robots; `estudio.yml` (cada día) lleva también al Entrenador.

@@ -68,7 +68,11 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   dueño tiene que poner una llave nueva: avisar_dueno. «HTTP 429»: sin cupo; se apunta sola hasta que le toca.
 - Un vídeo «esperando» con «espera en la Sala de espera a que lo confirme un juez de primera»: no es un atasco. Sale
   solo cuando vuelve un juez de primera (a las 36 horas se quita).
-- La ronda no arranca (GitHub se retrasa o se salta el horario): arrancarla a mano.
+- La ronda no arranca (GitHub se retrasa o se salta el horario): arrancarla a mano. Desde el 3 dic GitHub solo lanza
+  ~16-40 turnos programados al día en todo el repositorio; por eso el Reloj (`reloj.yml`, `herramientas/reloj.py`) lanza
+  a mano cada turno a su hora y se relanza solo cada ~5 h 40 min. Si los turnos vuelven a fallar, mirar primero que el
+  Reloj está corriendo en Actions (si no, lanzarlo a mano). Un turno nuevo con horario necesita `workflow_dispatch` y,
+  si lleva `if: github.actor != 'github-actions[bot]'`, también `|| github.event_name == 'workflow_dispatch'`.
 - Un turno falla en «Herramientas» o al sacar el repositorio: fallo de GitHub; repetirlo una vez.
   (Si es «packages.microsoft.com … 403 Forbidden» al hacer apt-get update: es un almacén ajeno de la máquina de
   GitHub; desde el 27 nov los turnos siguen sin él, `apt-get update || true`.)
