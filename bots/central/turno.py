@@ -849,6 +849,8 @@ def main(argv=None):
     p.add_argument("--hora", help="hueco donde programarlo (ISO); si no se da, lo calcula")
     p.add_argument("--prueba", action="store_true", help="hace el vídeo pero no lo sube ni lo deja para subir")
     p.add_argument("--salida", default="trabajo")
+    p.add_argument("--gratis", action="store_true",
+                   help="este turno puede escribirlo la IA gratis aunque la cuenta sea «solo Claude» (canal sin vídeos)")
     p.add_argument("--solo-confirmar", action="store_true",
                    help="el canal ya tiene vídeos de sobra: solo confirma lo que espera en la Sala, sin hacer otro")
     a = p.parse_args(argv)
@@ -890,7 +892,7 @@ def main(argv=None):
 
     resumen = {"canal": clave, "nombre": canal["nombre"], "destino": canal["destino"], "prueba": a.prueba,
                "empezado": privado.ahora(), "obra": id_obra}
-    ia.SOLO_CLAUDE = canal.get("guionista") == "claude"      # la Élite puede pedir que esta cuenta solo la escriba Claude
+    ia.SOLO_CLAUDE = canal.get("guionista") == "claude" and not a.gratis   # la Élite puede pedir que solo escriba Claude
     try:
         if en_sala and _confirmar(clave, canal, en_sala, cuadernos, ajustes, trabajo, paso, resumen, a):
             raise _Hecho()

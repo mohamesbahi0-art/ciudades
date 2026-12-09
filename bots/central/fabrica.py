@@ -2,7 +2,9 @@
 
 1. El Subidor intenta subir lo que esperaba en la cola.
 2. El Organizador decide qué canales y barrios necesitan vídeo: primero los que tienen menos días de vídeos por delante
-   (los vacíos antes que nadie), solo después de su último vídeo programado y nunca a más de un mes.
+   (los vacíos antes que nadie y, entre ellos, el que lleva más tiempo sin vídeo), solo después de su último vídeo
+   programado y nunca a más de un mes. Un canal vacío que solo escribe Claude no espera horas a su presupuesto: si
+   lleva rato sin turno, ese turno lo escribe la IA gratis.
 3. Hace un turno por cada uno (turno.py) y guarda lo hecho en el repositorio privado después de cada vídeo.
 
 Se para sola si hoy no queda cupo de subidas y la cola ya está llena, para no hacer vídeos que no se pueden subir.
@@ -27,6 +29,7 @@ SOLO_CON_CLIP = ("clips",)       # canales que solo trabajan cuando el dueño ha
 ESPERA_DUENO = 30 * 60           # «Juzga mi vídeo» va primero: como mucho media hora de pausa por vídeo del dueño
 YA_ESPERADOS = set()
 SOLO_CONFIRMAR = set()            # canales con más días de vídeos que el tope que solo van a confirmar su Sala de espera
+COLCHON = {}                      # días de vídeos que le quedan a cada canal del plan (lo rellena planear)
 
 
 def revisiones(cfg):
@@ -67,6 +70,7 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
     orden = {k: i for i, k in enumerate(ajustes.get("prioridad", []))}
     candidatos, esperan = [], {}
     SOLO_CONFIRMAR.clear()
+    COLCHON.clear()
     hoy = ahora.strftime("%Y-%m-%d")
     fallidos = {}
     for r in (privado.leer(os.path.join("estado", fichero(linea)), {}) or {}).get("rondas", []):
@@ -210,10 +214,18 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
                 continue
             SOLO_CONFIRMAR.add(clave)   # tiene vídeos ya hechos esperando juez: va solo a confirmarlos, no hace otro
         if insiste(clave):
-            candidatos.append((not pendiente(clave), clave not in con_clip, huecos.colchon(ocupadas, ahora),
-                               orden.get(clave, 99), clave, hora))
+            dias = huecos.colchon(ocupadas, ahora)
+            COLCHON[clave] = dias
+            # El dueño (9 dic): «cuando se acaben los vídeos, que se centren en las páginas donde no se están subiendo».
+            # Por días enteros de colchón (los vacíos, juntos) y, entre ellos, primero el que lleva más tiempo sin vídeo.
+            candidatos.append((not pendiente(clave), clave not in con_clip, int(dias),
+                               -horas_sin_video(clave, revs.get(clave), registro, ahora), orden.get(clave, 99),
+                               clave, hora))
     for clave, b in cfg.get("barrios", {}).items():
         if (solo and clave not in solo) or not de_linea(linea, clave, b, cfg):
+            continue
+        if ajustes.get("solo_youtube"):      # el dueño (9 dic): TikTok e Instagram los lleva él aparte; no se encienden
+            esperan[clave] = "apagado: TikTok e Instagram los lleva el dueño aparte (la fábrica solo hace YouTube)"
             continue
         if b.get("estado") != "activo":
             esperan[clave] = b.get("motivo") or "en pausa"
@@ -230,9 +242,45 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
             esperan[clave] = "tiene vídeos para los próximos días"
             continue
         if insiste(clave):
-            candidatos.append((not pendiente(clave), clave not in con_clip, dias, orden.get(clave, 99), clave, None))
+            candidatos.append((not pendiente(clave), clave not in con_clip, int(dias), 0, orden.get(clave, 99), clave,
+                               None))
     candidatos.sort()
     return [(clave, hora) for *_, clave, hora in candidatos], esperan
+
+
+def horas_sin_video(clave, revision, registro, ahora=None):
+    """Cuántas horas lleva el canal sin que salga un vídeo suyo (lo último publicado en YouTube o subido por la
+    fábrica que ya ha salido). Sin ninguno, una semana larga: va delante."""
+    ahora = ahora or dt.datetime.now(dt.timezone.utc)
+    horas = []
+    try:
+        horas.append(huecos.fecha(((revision or {}).get("ultimo_publicado") or {}).get("publicado")))
+    except (TypeError, ValueError, AttributeError):
+        pass
+    for r in registro or []:
+        if r.get("canal") == clave and r.get("publica"):
+            try:
+                horas.append(huecos.fecha(r["publica"]))
+            except (TypeError, ValueError):
+                pass
+    salidos = [h for h in horas if h and h <= ahora]
+    return (ahora - max(salidos)).total_seconds() / 3600 if salidos else 24 * 8.0
+
+
+def con_hambre(clave, ajustes, ahora=None):
+    """¿Este canal de YouTube se ha quedado sin vídeos y lleva rato sin que el cerebro de pago le escriba? Entonces
+    no espera más: ese turno lo escribe la IA gratis (el Juzgado sigue pidiendo la misma nota mínima). Lo pidió el
+    dueño el 9 dic: que los canales de YouTube trabajen solos y no se queden parados."""
+    ahora = ahora or dt.datetime.now(dt.timezone.utc)
+    if clave not in COLCHON or COLCHON[clave] >= float(ajustes.get("hambre_dias", 1)):
+        return False
+    ultimo = ((privado.leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {})
+              .get("ultimo_turno") or {}).get("terminado")
+    try:
+        hace = (ahora - huecos.fecha(ultimo)).total_seconds() / 3600 if ultimo else 999
+    except (TypeError, ValueError):
+        hace = 999
+    return hace >= float(ajustes.get("horas_hambre_sin_claude", 4))
 
 
 def mejor_nota(clave, cuantos=6):
@@ -465,6 +513,13 @@ def main():
         except Exception:
             pass
         con_ia, falta = (True, "") if a.prueba else hay_ia(arreglo=con_arreglo, solo_claude=solo_claude)
+        gratis = False
+        if not con_ia and falta == "claude" and clave in cfg.get("canales", {}) and con_hambre(clave, ajustes):
+            con_ia, falta = hay_ia(arreglo=con_arreglo)      # sin vídeos y sin Claude hace horas: escribe la gratis
+            gratis = con_ia
+            if gratis:
+                print(privado.limpiar(f"  {privado.alias(clave)}: sin vídeos y sin cerebro de pago hace horas: "
+                                      "este turno lo escribe la IA gratis"), flush=True)
         if not con_ia and falta == "claude":     # cosa de esta cuenta, no de la fábrica: ni se corta la línea ni hay pausa
             ronda["esperan"][clave] = ("solo escribe con el cerebro de pago (lo decidió la Élite) y ahora no tiene su "
                                        "parte de esta hora: lo intenta en la siguiente ronda")
@@ -489,7 +544,7 @@ def main():
             print(f"la IA no contestaba: espero {respiro // 60} min antes del siguiente turno", flush=True)
             time.sleep(respiro)
         args = ["--canal", clave, "--salida", trabajo] + (["--hora", huecos.iso(hora)] if hora else []) \
-            + (["--solo-confirmar"] if clave in SOLO_CONFIRMAR else [])
+            + (["--solo-confirmar"] if clave in SOLO_CONFIRMAR else []) + (["--gratis"] if gratis else [])
         if a.prueba:
             args.append("--prueba")
         codigo = turno.main(args)
