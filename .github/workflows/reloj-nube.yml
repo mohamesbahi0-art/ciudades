@@ -1,0 +1,64 @@
+# Despliega el Reloj de reserva en Cloudflare Workers (reloj-nube/): cada 10 minutos mira que el Reloj de GitHub esté
+# en marcha y que la fábrica no lleve más de 50 minutos parada, y si no, los lanza. Gratis.
+# Necesita dos llaves en los secretos de GitHub:
+#   - Cloudflare: CLOUDFLARE_WORKERS_TOKEN (o la de la app, CLOUDFLARE_PAGES_TOKEN, si tiene «Workers Scripts: Edit»)
+#     y CLOUDFLARE_ACCOUNT_ID;
+#   - GitHub: RELOJ_GH_TOKEN (o PANEL_GH_TOKEN si tiene «Actions: Read and write» sobre este repositorio).
+# Si falta alguna o no tiene permiso, termina en verde con un aviso: el Reloj de GitHub sigue igual.
+# Este registro es PÚBLICO: solo salen pasos y códigos.
+name: Reloj de reserva (Cloudflare)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "reloj-nube/**"
+      - ".github/workflows/reloj-nube.yml"
+  schedule:
+    - cron: "51 3 * * 0"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reloj-nube
+  cancel-in-progress: false
+jobs:
+  desplegar:
+    if: github.actor != 'github-actions[bot]' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: reloj-nube
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Desplegar
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN || secrets.CLOUDFLARE_PAGES_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GHT: ${{ secrets.RELOJ_GH_TOKEN || secrets.PANEL_GH_TOKEN }}
+          REPO: ${{ github.repository }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$GHT" ]; then
+            echo "::notice::Faltan llaves para el Reloj de reserva; el Reloj de GitHub sigue igual."; exit 0
+          fi
+          # ¿La llave de GitHub puede lanzar turnos? Se prueba relanzando el propio Reloj (si ya corre, espera su turno).
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GHT" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/reloj.yml/dispatches" -d '{"ref":"main"}')
+          if [ "$codigo" != "204" ]; then
+            echo "::notice::La llave de GitHub no puede lanzar turnos (código $codigo): necesita «Actions: Read and write»."; exit 0
+          fi
+          npm install -g --silent wrangler@4.20.0 > /dev/null
+          cd reloj-nube
+          export CLOUDFLARE_API_TOKEN="$CF_TOKEN"
+          if ! wrangler deploy --var "REPO:$REPO" > /tmp/salida.txt 2>&1; then
+            echo "::notice::Cloudflare no dejó desplegar el Reloj de reserva (la llave necesita «Workers Scripts: Edit»)."
+            grep -oE 'code: [0-9]+|\[code: [0-9]+\]' /tmp/salida.txt | head -3 || true
+            exit 0
+          fi
+          printf '%s' "$GHT" | wrangler secret put GH_TOKEN > /dev/null 2>&1 \
+            && echo "Reloj de reserva desplegado." \
+            || echo "::notice::No se pudo guardar la llave en el Worker."

@@ -53,6 +53,9 @@ Las claves y los permisos van en los secretos de GitHub. Los datos privados (la 
     se relanza solo (`herramientas/reloj.py`, prueba en `pruebas/simulacro_reloj.py`). Un turno nuevo con horario necesita
     `workflow_dispatch` y, si lleva `if: github.actor != 'github-actions[bot]'`, la excepción `|| github.event_name == 'workflow_dispatch'`.
     Ya no hace falta «despertar la fábrica» con commits.
+    Su reserva es `reloj-nube/` (Cloudflare Worker, cada 10 min: relanza el Reloj si no corre y la fábrica si lleva >50 min
+    parada), desplegado por `reloj-nube.yml` con `CLOUDFLARE_WORKERS_TOKEN` (o `CLOUDFLARE_PAGES_TOKEN`) y `RELOJ_GH_TOKEN`
+    (o `PANEL_GH_TOKEN` con «Actions: Read and write»). Sin llaves termina en verde con un aviso.
   - `fabrica.yml`: cada media hora, 24/7 (minutos 17 y 47), en cuatro líneas a la vez; también con `peticiones/fabrica.json` (`{"solo": "gta", "maximo": 1}`).
   - `revisar-canales.yml`: cada 3 horas (minuto 37): Jefes de canal y Analista.
   - `derechos.yml`: cada día (10:29 UTC): Derechos Sociales (Doctora, Equipo de mejora, Defensora, Guía, Psicóloga y Jefe) cuidan de los robots; `estudio.yml` (cada día) lleva también al Entrenador.
