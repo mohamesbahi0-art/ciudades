@@ -91,6 +91,11 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   para_claude). Una entrada «pendiente» de `propios`/`clips` es que su rama `juicio/`/`buzon/` aún no ha llegado (a la
   hora se rechaza sola: «súbelo otra vez»). «rechazada» = el portero dejó pasar algo fuera de la lista cerrada (mirar
   `entrada/hechas/` y panel/). Si la app no se actualiza: mirar que `app.yml` corre y que `git_guardar` no falla.
+- Un canal «solo Claude» sin vídeos repite cada media hora «SinIA: esta cuenta solo escribe con Claude…» y no sale de
+  ahí (10 dic, el canal de GTA): (1) la versión corregida de un vídeo de la Videoteca pedía al Escritor con la hucha de los
+  guiones nuevos y no con la del arreglo (`videoteca.guionizar` usa `papel="arreglo"` cuando arregla); (2) cada turno
+  cortado contaba como «turno» y el hambre (`fabrica.con_hambre`) nunca llegaba a las 4 h: ahora los turnos que acaban
+  en `fabrica.ESPERA_CLAUDE` no cuentan y, pasadas 4 h sin turno de verdad, escribe la IA gratis (`--gratis`).
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
