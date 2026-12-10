@@ -267,6 +267,10 @@ def horas_sin_video(clave, revision, registro, ahora=None):
     return (ahora - max(salidos)).total_seconds() / 3600 if salidos else 24 * 8.0
 
 
+# el fallo de un turno que se corta porque la cuenta solo escribe con Claude y no le queda su parte (bots/comun/ia.py)
+ESPERA_CLAUDE = "SinIA: esta cuenta solo escribe con Claude"
+
+
 def con_hambre(clave, ajustes, ahora=None):
     """¿Este canal de YouTube se ha quedado sin vídeos y lleva rato sin que el cerebro de pago le escriba? Entonces
     no espera más: ese turno lo escribe la IA gratis (el Juzgado sigue pidiendo la misma nota mínima). Lo pidió el
@@ -274,8 +278,12 @@ def con_hambre(clave, ajustes, ahora=None):
     ahora = ahora or dt.datetime.now(dt.timezone.utc)
     if clave not in COLCHON or COLCHON[clave] >= float(ajustes.get("hambre_dias", 1)):
         return False
-    ultimo = ((privado.leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {})
-              .get("ultimo_turno") or {}).get("terminado")
+    estado = privado.leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {}
+    ultimo = None        # el último turno de verdad: los que se cortaron esperando al cerebro de pago no cuentan
+    for t in reversed((estado.get("turnos") or []) + [estado.get("ultimo_turno") or {}]):
+        if t and not str(t.get("error") or "").startswith(ESPERA_CLAUDE):
+            ultimo = t.get("terminado") or t.get("empezado")
+            break
     try:
         hace = (ahora - huecos.fecha(ultimo)).total_seconds() / 3600 if ultimo else 999
     except (TypeError, ValueError):

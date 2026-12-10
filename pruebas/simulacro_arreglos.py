@@ -208,5 +208,25 @@ nuestro = {"obras": {}, "actualizado": "2026-01-01T00:05:00Z", "pausa": {"activa
 junto = privado.fusionar("estado/obras.json", suyo, nuestro) if hasattr(privado, "fusionar") else {}
 comprobar("pausa: al juntar dos turnos gana la última que se apuntó", (junto.get("pausa") or {}).get("activa") is False)
 
+# 7. El hambre: un canal sin vídeos que solo escribe con Claude no se queda parado por los turnos que se cortan
+import datetime as _dt  # noqa: E402
+_ahora = _dt.datetime(2026, 12, 10, 4, 0, tzinfo=_dt.timezone.utc)
+_espera = fabrica.ESPERA_CLAUDE + " y ahora no tiene presupuesto: espera a su hora"
+fabrica.COLCHON["hambriento"] = 0
+privado.guardar_estado("central/hambriento.json", {"canal": "hambriento", "turnos": [
+    {"terminado": "2026-12-09T23:00:00Z", "resultado": "hecho"},
+    {"terminado": "2026-12-10T02:30:00Z", "resultado": "error", "error": _espera},
+    {"terminado": "2026-12-10T03:30:00Z", "resultado": "error", "error": _espera}],
+    "ultimo_turno": {"terminado": "2026-12-10T03:30:00Z", "resultado": "error", "error": _espera}})
+comprobar("hambre: los turnos cortados por esperar a Claude no cuentan (5 h sin turno de verdad: escribe la gratis)",
+          fabrica.con_hambre("hambriento", {"hambre_dias": 1, "horas_hambre_sin_claude": 4}, _ahora))
+privado.guardar_estado("central/hambriento.json", {"canal": "hambriento", "turnos": [
+    {"terminado": "2026-12-10T02:00:00Z", "resultado": "hecho"}],
+    "ultimo_turno": {"terminado": "2026-12-10T02:00:00Z", "resultado": "hecho"}})
+comprobar("hambre: con un turno de verdad hace 2 h, todavía espera a Claude",
+          not fabrica.con_hambre("hambriento", {"hambre_dias": 1, "horas_hambre_sin_claude": 4}, _ahora))
+fabrica.COLCHON["hambriento"] = 3
+comprobar("hambre: con vídeos para días, no", not fabrica.con_hambre("hambriento", {"hambre_dias": 1}, _ahora))
+
 print("Simulacro de los arreglos: " + ("todo bien" if not FALLOS else f"{FALLOS} fallo(s)"))
 sys.exit(1 if FALLOS else 0)

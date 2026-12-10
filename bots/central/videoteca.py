@@ -420,7 +420,7 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
         **_medidas(canal, versus))
     ultimo, intentos = "", 3
     for n in range(intentos):
-        g = ia.preguntar(texto + ultimo, papel="guionista")
+        g = ia.preguntar(texto + ultimo, papel="arreglo" if arreglar else "guionista")   # el arreglo, con su hucha
         if isinstance(g, list) and g:
             g = g[0]
         try:
