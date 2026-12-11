@@ -345,6 +345,12 @@ comprobar("FUENTES" in VISTO["guiones"][-1] and "pantalla partida" not in VISTO[
 comprobar(not any("dibujo" in e for e in guion["escenas"]), "ni un dibujo")
 comprobar("enseñar ya la cosa de la que habla el título" in VISTO["guiones"][-1],
           "al Escritor se le pide que la primera toma enseñe ya la cosa del título")
+# el medidor de cortes del Juzgado (el mismo filtro que herramientas/fotogramas.py) ve el primer corte antes del 2,
+# aunque los planos salgan de la misma toma (antes lo veía a los 7-10 s y los jueces suspendían por «arranque lento»)
+_log = subprocess.run(["ffmpeg", "-i", videos[0], "-vf", "select='gt(scene,0.25)',showinfo", "-an", "-f", "null", "-"],
+                      capture_output=True, text=True).stderr
+_cortes = [float(x) for x in re.findall(r"pts_time:([\d.]+)", _log)]
+comprobar(_cortes and _cortes[0] < 2.0, f"el Juzgado ve el primer corte antes del segundo 2 ({_cortes[:3]})")
 if os.environ.get("SIMULACRO_GUARDAR"):
     shutil.copy(videos[0], os.path.join(os.environ["SIMULACRO_GUARDAR"], "gta.mp4"))
 

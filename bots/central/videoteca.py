@@ -525,11 +525,32 @@ def _rotulo(carpeta, k, texto, y, color="0xFFD43B"):
             f":x=(w-text_w)/2:y={y}")
 
 
+# cada plano: cuánto del alto de la toma enseña (1 = entero; menos = más cerca) y hacia dónde mira (0 izquierda, 1 derecha).
+# Siempre centrado y sin acercarse mucho: lo que dice la voz suele estar en el centro y no puede quedarse fuera.
+ENCUADRES = ((1.0, 0.5), (0.78, 0.5), (0.9, 0.5))
+
+
+def _encuadre(k):
+    """Un plano de la misma toma que el anterior se ve igual y no cuenta como cambio (ni para el público ni para el
+    medidor de cortes del Juzgado): por eso cada plano alterna el encuadre (entero, más cerca, medio) y lleva destello."""
+    return ENCUADRES[k % len(ENCUADRES)]
+
+
+def _destello(k):
+    """Un destello de 2 fotogramas al empezar cada plano (menos el primero): el corte se nota aunque la toma sea oscura
+    o muy parecida a la anterior (bajo el agua, de noche)."""
+    return "" if k == 0 else ",eq=brightness='0.3*max(0\\,1-t/0.3)':eval=frame"   # se apaga poco a poco: un solo corte
+
+
 def _plano_uno(carpeta, k, ruta, inicio, d, rotulo):
+    z, x = _encuadre(k)
+    lado = f"min(iw\\,ih)*{z:.2f}"                 # sin comas sueltas: van dentro de la cadena de filtros
+    corte = f"{lado}:{lado}:(iw-{lado})*{x:.2f}:(ih-{lado})/2"
     filtro = ("[0:v]fps=30,split=2[f][p];"
               "[f]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:2,eq=brightness=-0.15[fondo];"
-              "[p]crop='min(iw,ih)':'min(iw,ih)',scale=1080:1080[c];"       # un cuadrado grande, centrado en la acción
-              f"[fondo][c]overlay=0:330{_rotulo(carpeta, k, rotulo, 150)},format=yuv420p[v]")
+              f"[p]crop={corte},scale=1080:1080[c];"       # un cuadrado grande, centrado en la acción
+              f"[fondo][c]overlay=0:330{_rotulo(carpeta, k, rotulo, 150)}"
+              f"{_destello(k)},format=yuv420p[v]")
     salida = os.path.join(carpeta, f"p{k:03d}.mp4")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-ss", f"{inicio:.2f}", "-i", ruta,
                     "-filter_complex", filtro, "-map", "[v]", "-t", f"{d:.3f}", "-an", "-c:v", "libx264", "-preset",
