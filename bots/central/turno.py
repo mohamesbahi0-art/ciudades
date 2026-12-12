@@ -770,7 +770,8 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
     disponibles = videoteca.disponibles(canal)
     resumen.update(formato="versus_clips" if canal.get("tipo") == "versus" else "clips", tomas=len(disponibles))
     paso("escritor", f"esta vez con clips de verdad: {len(disponibles)} tomas en la videoteca")
-    catalogo = "TOMAS DE JUEGO DISPONIBLES (el vídeo solo puede enseñar esto):\n" + videoteca.catalogo(disponibles)
+    catalogo = "TOMAS DE JUEGO DISPONIBLES (el vídeo solo puede enseñar esto):\n" + videoteca.catalogo(
+        disponibles, maximo=40 if canal.get("tipo") == "versus" else 30)
     # el que se queda cerca de la nota mínima no se tira: se rehace ESE vídeo corrigiendo lo que vieron los jueces
     minimo = tribunal.minima(canal)
     umbral = minimo - int(canal.get("margen_arreglo_tomas", ajustes.get("margen_arreglo_tomas", MARGEN_TOMAS)))

@@ -402,5 +402,17 @@ junto = privado.fusionar("estado/clips/videoteca.json",
 por = {t["id"]: t for t in junto["tomas"]}
 comprobar(set(por) == {"A", "B", "C"} and por["A"]["usos"] == 3, "al juntar dos versiones no se pierde nada")
 
+# 6. El catálogo que ve el Escritor: lo que pega con el tema arriba y, en el versus, los dos juegos a partes iguales
+muchas = ([{"id": f"V5-{n}", "juego": "gta5", "etiquetas": ["ciudad"], "que_se_ve": "calle", "usos": 0} for n in range(30)]
+          + [{"id": "V6-barco", "juego": "gta6", "etiquetas": ["barcos", "agua"], "que_se_ve": "una lancha", "usos": 0},
+             {"id": "V6-coche", "juego": "gta6", "etiquetas": ["coches", "conducir"], "que_se_ve": "un coche", "usos": 5}])
+cat = videoteca.catalogo(muchas, 30)
+comprobar("V6-barco" in cat and "V6-coche" in cat, "en el versus salen también las tomas de GTA 6 (antes, 29 de GTA 5 y 1 de GTA 6)")
+solo6 = [t for t in muchas if t["juego"] == "gta6"]
+comprobar(videoteca.catalogo(solo6, 1, tema="GTA 6: ¿robas coches igual?").startswith("- V6-coche"),
+          "si el vídeo va de coches, la toma de coches va arriba aunque esté más usada")
+comprobar(videoteca._parecida(muchas, "gta6", "RONDA 1: EL COCHE")["id"] == "V6-coche",
+          "«coche» encuentra la toma de «coches»")
+
 shutil.rmtree(TMP, ignore_errors=True)
 print("Simulacro de la videoteca: todo bien")

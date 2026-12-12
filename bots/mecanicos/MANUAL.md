@@ -102,6 +102,13 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   tampoco. Arreglo: `videoteca._plano_uno` alterna el encuadre (`ENCUADRES`, siempre centrado) y cada plano menos el
   primero empieza con un destello que se apaga en 0,3 s (`_destello`: un solo corte, no dos). Se prueba en
   `simulacro_videoteca.py` («el Juzgado ve el primer corte antes del segundo 2»). No se toca el medidor.
+- Los versus enseñan barcos, aviones o buzos cuando la voz habla de coches, y los de gta/curios abren con un plano que
+  no tiene que ver con el título (12 dic: «mostrar una avioneta al hablar de coches», «un buzo cuando hablas de un
+  móvil»). Causa: el catálogo que ve el Escritor eran las 30 tomas MENOS usadas, sin mirar el tema ni el juego; en el
+  versus salían 29 de GTA 5 y 1 sola de GTA 6 (una lancha), y las de coches de GTA 6 ya estaban usadas. Arreglo:
+  `videoteca.catalogo(lista, maximo, tema)` pone primero las tomas que pegan con el tema (palabras recortadas a 5 letras,
+  sin «gta», «cinco», «seis»…) y, con dos juegos, la mitad de cada uno (40 en el versus). `guionizar` le pasa el tema
+  de la idea o del vídeo que se arregla, y `_parecida` cuenta igual «coche» y «coches».
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
