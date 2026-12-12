@@ -155,11 +155,39 @@ def suficientes(canal):
     return len(lista) >= MIN_TOMAS and len(fuentes) >= MIN_FUENTES
 
 
-def catalogo(lista, maximo=30):
-    orden = sorted(lista, key=lambda t: (int(t.get("usos") or 0), -float(t.get("calidad") or 0)))[:maximo]
+def _raices(texto):
+    """Las palabras de un texto recortadas a 5 letras («coche» y «coches» cuentan igual)."""
+    return {w[:5] for w in re.findall(r"\w+", _normal(texto)) if len(w) > 2} - _VACIAS
+
+
+_VACIAS = {"gta", "short", "cinco", "seis", "contr", "como", "que", "para", "por", "una", "uno", "los", "las", "del",
+           "con", "cual", "mejo", "mejor", "peor", "mas", "esta", "este", "esto", "toma", "juego", "jugad", "sin",
+           "tus", "tu", "muest", "vide", "video", "ronda", "gana", "igual", "donde", "cuand", "verda"}
+
+
+def _de_tema(t, tema):
+    return len(tema & _raices(" ".join(t.get("etiquetas") or []) + " " + (t.get("que_se_ve") or "") + " "
+                              + (t.get("que_pasa") or "")))
+
+
+def catalogo(lista, maximo=30, tema=""):
+    """Las tomas que ve el Escritor. Primero las que pegan con el tema del vídeo y, entre ellas, las menos usadas.
+    Si hay tomas de los dos juegos (el versus), la mitad de cada uno: antes salían 29 de GTA 5 y 1 de GTA 6 (un barco),
+    y todos los versus enseñaban barcos y aviones aunque hablaran de coches (12 dic)."""
+    raices = _raices(tema)
+
+    def orden(t):
+        return (-_de_tema(t, raices), int(t.get("usos") or 0), -float(t.get("calidad") or 0))
+    juegos = sorted({t.get("juego") for t in lista})
+    if len(juegos) > 1:
+        cupo = max(1, maximo // len(juegos))
+        elegidas = [t for j in juegos for t in sorted((x for x in lista if x.get("juego") == j), key=orden)[:cupo]]
+    else:
+        elegidas = sorted(lista, key=orden)[:maximo]
+    orden_final = sorted(elegidas, key=lambda t: (str(t.get("juego")), orden(t)))
     return "\n".join(f"- {t['id']} [{JUEGOS.get(t.get('juego'), t.get('juego'))}] ({round(float(t.get('segundos') or 0))} s)"
                      f" {', '.join(t.get('etiquetas') or [])}: {t.get('que_se_ve') or t.get('que_pasa') or ''}"[:300]
-                     for t in orden)
+                     for t in orden_final)
 
 
 def creditos(ids):
@@ -300,12 +328,11 @@ def repasar_marcas(paso=print, maximo=12):
 
 def _parecida(lista, juego, texto, evitar=()):
     """La toma que mejor pega con un texto (por sus etiquetas y lo que se ve), mejor si no se acaba de usar."""
-    palabras = set(re.findall(r"\w+", _normal(texto)))
+    raices = _raices(texto)
     candidatas = [t for t in lista if not juego or t.get("juego") == juego] or lista
 
     def puntos(t):
-        sus = set(re.findall(r"\w+", _normal(" ".join(t.get("etiquetas") or []) + " " + (t.get("que_se_ve") or ""))))
-        return (t["id"] not in evitar, len(palabras & sus), -int(t.get("usos") or 0))
+        return (t["id"] not in evitar, _de_tema(t, raices), -int(t.get("usos") or 0))
     return max(candidatas, key=puntos)
 
 
@@ -400,6 +427,16 @@ def _texto_arreglo(arreglar):
             f"Público: {str(ver.get('publico_resumen') or '-')[:600]}{no_repetir}\n")
 
 
+def _tema(idea=None, arreglar=None):
+    """De qué va el vídeo (para poner arriba del catálogo las tomas que lo enseñan)."""
+    if arreglar:
+        g = arreglar.get("guion") or {}
+        return " ".join(str(g.get(k) or "") for k in ("titulo", "texto_pantalla", "idea"))
+    if idea:
+        return " ".join(str(idea.get(k) or "") for k in ("idea", "titulo", "gancho"))
+    return ""
+
+
 def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, arreglar=None):
     from bots.central import escritor
     versus = canal.get("tipo") == "versus"
@@ -409,7 +446,7 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
         formato=FORMATO_VERSUS.format(parejas=", ".join(parejas(lista))) if versus else FORMATO_UNO,
         lecciones=lecciones or "- (nada todavía)", titulos="\n".join(f"- {t}" for t in titulos) or "- (ninguno todavía)",
         fuentes=f"\nFUENTES (lo único que puedes contar como hecho, además de lo que se ve):\n{fuentes}\n" if fuentes else "",
-        catalogo=catalogo(lista), escena=ESCENA_VERSUS if versus else ESCENA_UNO,
+        catalogo=catalogo(lista, maximo=40 if versus else 30, tema=_tema(idea, arreglar)), escena=ESCENA_VERSUS if versus else ESCENA_UNO,
         idea=_texto_arreglo(arreglar) if arreglar else
              (f"\nLa Sala de Ideas ha elegido ESTA idea: escribe su guion con las tomas.\nIdea: {idea.get('idea')}\n"
               f"Título propuesto: {idea.get('titulo')}\nGancho: {idea.get('gancho')}\n") if idea else "",
