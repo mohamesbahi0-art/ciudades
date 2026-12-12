@@ -96,6 +96,12 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   guiones nuevos y no con la del arreglo (`videoteca.guionizar` usa `papel="arreglo"` cuando arregla); (2) cada turno
   cortado contaba como «turno» y el hambre (`fabrica.con_hambre`) nunca llegaba a las 4 h: ahora los turnos que acaban
   en `fabrica.ESPERA_CLAUDE` no cuentan y, pasadas 4 h sin turno de verdad, escribe la IA gratis (`--gratis`).
+- Los vídeos de la Videoteca (gta, curios, versus) suspenden por «el primer corte llega a los 7-10 s» aunque el
+  Montador cambia de plano a los 1,6 s y cada 2 s (11 dic): los planos de una misma toma (bajo el agua, de noche, el mar)
+  se parecen tanto que el medidor de cortes (`herramientas/fotogramas.py`, `scene>0.25`) no los ve, y el público
+  tampoco. Arreglo: `videoteca._plano_uno` alterna el encuadre (`ENCUADRES`, siempre centrado) y cada plano menos el
+  primero empieza con un destello que se apaga en 0,3 s (`_destello`: un solo corte, no dos). Se prueba en
+  `simulacro_videoteca.py` («el Juzgado ve el primer corte antes del segundo 2»). No se toca el medidor.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
