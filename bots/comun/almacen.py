@@ -5,7 +5,9 @@ historial. Dos estanterías: «cola» (vídeos que esperan a subirse a YouTube p
 Solo funciona dentro de GitHub Actions (o con GH_TOKEN y REPO_PRIVADO puestos)."""
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 
 TITULOS = {"cola": "Cola de subidas a YouTube", "para-subir": "Para subir (TikTok e Instagram)",
            "espera": "Sala de espera del Juzgado (vídeos que esperan a un juez de primera)"}
@@ -39,11 +41,22 @@ def guardar(etiqueta, ruta, nombre=None):
     """Sube el archivo a la estantería y devuelve su enlace de descarga (se abre con la sesión de GitHub iniciada)."""
     _estanteria(etiqueta)
     nombre = nombre or os.path.basename(ruta)
-    destino = ruta
-    if os.path.basename(ruta) != nombre:
-        destino = os.path.join(os.path.dirname(ruta) or ".", nombre)
-        os.link(ruta, destino) if not os.path.exists(destino) else None
-    _gh("release", "upload", etiqueta, destino, "--clobber")
+    if os.path.basename(ruta) == nombre:
+        _gh("release", "upload", etiqueta, ruta, "--clobber")
+        return enlace(etiqueta, nombre)
+    # Con otro nombre, se sube desde una carpeta propia: antes se buscaba al lado del archivo y, si ya había uno con ese
+    # nombre (el original recién bajado), se subía ESE. Así el repaso de logos volvía a guardar las tomas sin limpiar y
+    # los jueces seguían viendo el logo del autor (13 dic).
+    carpeta = tempfile.mkdtemp(prefix="almacen-")
+    try:
+        destino = os.path.join(carpeta, nombre)
+        try:
+            os.link(ruta, destino)
+        except OSError:
+            shutil.copyfile(ruta, destino)
+        _gh("release", "upload", etiqueta, destino, "--clobber")
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
     return enlace(etiqueta, nombre)
 
 

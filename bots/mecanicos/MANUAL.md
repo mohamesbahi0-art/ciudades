@@ -109,6 +109,18 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   `videoteca.catalogo(lista, maximo, tema)` pone primero las tomas que pegan con el tema (palabras recortadas a 5 letras,
   sin «gta», «cinco», «seis»…) y, con dos juegos, la mitad de cada uno (40 en el versus). `guionizar` le pasa el tema
   de la idea o del vídeo que se arregla, y `_parecida` cuenta igual «coche» y «coches».
+- Los jueces siguen viendo el logo «VP» del autor, el minimapa y subtítulos en inglés en las tomas de GTA 6 (13 dic: en
+  1 de cada 3 juicios de gta, curios y versus), aunque el índice las da por limpias (`marcas: "fijo"`). Causa:
+  `almacen.guardar(estanteria, limpio, nombre)` con otro nombre buscaba el archivo al lado del limpio y, si ya había
+  uno con ese nombre (el original recién bajado por `repasar_marcas`), subía ESE: la toma nunca se guardó recortada
+  (seguía a 1920x1080). Arreglo: `almacen.guardar` sube desde una carpeta propia; la franja de Video Pump
+  (`LOGOS_FIJOS`) quita también el minimapa y los subtítulos de abajo; las tomas en «fijo» se repasan otra vez
+  (`FIJO_HECHO = "fijo2"`, solo se recortan si siguen en 16:9 entero). Se prueba en `simulacro_videoteca.py`, que ya
+  usa el Almacén de verdad con un `gh` de mentira. Para comprobarlo: baja una toma A-0xx y mira que no mide 1080 de alto.
+- La voz habla de una cosa y la toma enseña otra («habla de un atraco y se ve un coche paseando», 13 dic). Arreglo:
+  `videoteca._sin_imagen` marca las escenas cuya toma no comparte ninguna palabra con lo que dice la voz o el rótulo
+  (la pregunta final no cuenta); si es la primera o más de un tercio, `_fallos` hace que el Escritor lo repita con los
+  números de escena. El último intento vale igual (mejor un vídeo que ninguno).
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
