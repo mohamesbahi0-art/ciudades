@@ -84,11 +84,28 @@ import subir as herr  # noqa: E402
 
 
 # --- las estanterías de mentira (el buzón trae la grabación del móvil, con bandas negras) ---
+# El Almacén es el de verdad; solo «gh» es de mentira (copia a la estantería lo que se sube). Así se pilla si se sube
+# un archivo que no es (13 dic: el repaso de logos volvía a subir la toma original).
+class _Hecho:
+    returncode, stdout, stderr = 0, "", ""
+
+
+def falso_gh(*args, comprobar=True):
+    if args[:2] == ("release", "upload"):
+        destino = os.path.join(ESTANTES, args[2], os.path.basename(args[3]))
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.copy(args[3], destino)
+    return _Hecho()
+
+
+os.environ.setdefault("REPO_PRIVADO", "dueno/privado")
+almacen._gh = falso_gh
+_guardar_de_verdad = almacen.guardar
+
+
 def falso_guardar(etiqueta, ruta, nombre=None):
-    destino = os.path.join(ESTANTES, etiqueta, nombre or os.path.basename(ruta))
-    os.makedirs(os.path.dirname(destino), exist_ok=True)
-    shutil.copy(ruta, destino)
-    return f"https://example.invalid/{etiqueta}/{os.path.basename(destino)}"
+    _guardar_de_verdad(etiqueta, ruta, nombre)
+    return f"https://example.invalid/{etiqueta}/{nombre or os.path.basename(ruta)}"
 
 
 def falso_bajar(etiqueta, nombre, carpeta):
@@ -293,6 +310,34 @@ comprobar(repasadas == 1 and marcadas["V-9"] == "quitadas" and int(ancho) < 640,
           f"la toma con logo se repasa y se guarda sin él ({repasadas}, {ancho} px)")
 comprobar(all(m for m in marcadas.values()), "todas las tomas quedan repasadas")
 
+# 1c. Las de un creador con logo fijo (Video Pump) que quedaron como «fijo» sin recortar de verdad: se recortan una vez
+vp = os.path.join(ESTANTES, "videoteca", "VP-1.mp4")
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-t", "4",
+                "-c:v", "libx264", "-preset", "ultrafast", "-an", vp], check=True)
+indice = json.load(open(os.path.join(PRIV, "estado", "clips", "videoteca.json"), encoding="utf-8"))
+indice["tomas"].append({"id": "VP-1", "archivo": "VP-1.mp4", "juego": "gta6", "etiquetas": ["agua"], "segundos": 4.0,
+                        "que_se_ve": "un barco", "sonido": False, "usos": 0, "creador": "Video Pump", "marcas": "fijo",
+                        "enlace": "https://archive.org/details/vp", "licencia": "CC BY"})
+json.dump(indice, open(os.path.join(PRIV, "estado", "clips", "videoteca.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def alto_vp():
+    return int(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=height", "-of", "csv=p=0", vp],
+                              capture_output=True, text=True).stdout.strip())
+
+
+videoteca.repasar_marcas(paso=print)
+alto1 = alto_vp()
+comprobar(alto1 < 500 and {t["id"]: t.get("marcas") for t in videoteca.tomas()}["VP-1"] == videoteca.FIJO_HECHO,
+          f"la toma de Video Pump se guarda de verdad sin logo, minimapa ni subtítulos ({alto1} px de alto)")
+indice = json.load(open(os.path.join(PRIV, "estado", "clips", "videoteca.json"), encoding="utf-8"))
+for t in indice["tomas"]:
+    if t["id"] == "VP-1":
+        t["marcas"] = "fijo"
+json.dump(indice, open(os.path.join(PRIV, "estado", "clips", "videoteca.json"), "w", encoding="utf-8"), ensure_ascii=False)
+videoteca.repasar_marcas(paso=print)
+comprobar(alto_vp() == alto1, f"una toma ya recortada no se recorta dos veces ({alto_vp()} px)")
+
 # 2. GTA 5 contra GTA 6 con tomas
 codigo, resumen, videos, guion = turno_de("versus")
 comprobar(codigo == 0 and resumen.get("formato") == "versus_clips" and resumen.get("destino_resultado") == "subido",
@@ -413,6 +458,16 @@ comprobar(videoteca.catalogo(solo6, 1, tema="GTA 6: ¿robas coches igual?").star
           "si el vídeo va de coches, la toma de coches va arriba aunque esté más usada")
 comprobar(videoteca._parecida(muchas, "gta6", "RONDA 1: EL COCHE")["id"] == "V6-coche",
           "«coche» encuentra la toma de «coches»")
+suelto = {"texto_pantalla": "EL ATRACO PERFECTO", "escenas": [
+    {"texto": "Así se hace un atraco en GTA seis", "toma": "V6-barco"},
+    {"texto": "Mira cómo salta la lancha", "toma": "V6-barco"},
+    {"texto": "Y el coche sale volando", "toma": "V6-coche"},
+    {"texto": "¿Tú qué harías?", "toma": "V6-barco"}]}
+comprobar(videoteca._sin_imagen(suelto, solo6, False) == [1],
+          "se pilla la escena cuya toma no enseña lo que dice la voz (la pregunta final no cuenta)")
+comprobar(any("no habla de nada que se vea" in f for f in videoteca._fallos(
+    dict(suelto, narracion="Así se hace un atraco"), {"tipo": "gta"}, False, solo6)),
+    "y el Escritor tiene que cambiarla antes de dar el guion por bueno")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("Simulacro de la videoteca: todo bien")

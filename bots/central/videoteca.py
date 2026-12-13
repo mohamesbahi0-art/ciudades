@@ -281,8 +281,20 @@ def archivar(paso=print, maximo=6):
 
 # Creadores con un logo y rótulos fijos que el detector no siempre ve: se quita siempre esa franja (lo que se queda).
 # Video Pump: logo «VP / VIDEOPUMP» arriba a la derecha y el título del capítulo arriba a la izquierda (26 nov: los
-# jueces lo daban como fallo grave en 12 de 40 juicios).
-LOGOS_FIJOS = {"Video Pump": {"x": 0.0, "y": 0.19, "ancho": 1.0, "alto": 0.81}}
+# jueces lo daban como fallo grave en 12 de 40 juicios). Abajo, el minimapa y los subtítulos en inglés (13 dic: salían en
+# 1 de cada 3 juicios de gta, curios y versus): se queda la franja del medio.
+LOGOS_FIJOS = {"Video Pump": {"x": 0.0, "y": 0.19, "ancho": 1.0, "alto": 0.61}}
+FIJO_HECHO = "fijo2"     # «fijo» (hasta el 13 dic) no llegó a guardarse recortado: esas tomas se repasan otra vez
+
+
+def _alto_por_ancho(ruta):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                        "-of", "csv=p=0", ruta], capture_output=True, text=True)
+    try:
+        ancho, alto = (int(x) for x in r.stdout.strip().split(",")[:2])
+        return alto / ancho
+    except (ValueError, ZeroDivisionError):
+        return 1.0
 
 
 def repasar_marcas(paso=print, maximo=12):
@@ -292,7 +304,7 @@ def repasar_marcas(paso=print, maximo=12):
     lista, hechas, vistas = tomas(), 0, 0
     for t in lista:
         fijo = LOGOS_FIJOS.get(t.get("creador"))
-        if t.get("marcas") and not (fijo and t.get("marcas") != "fijo"):
+        if t.get("marcas") and not (fijo and t.get("marcas") != FIJO_HECHO):
             continue
         if vistas >= maximo:
             break
@@ -301,9 +313,10 @@ def repasar_marcas(paso=print, maximo=12):
         try:
             ruta = almacen.bajar(ESTANTERIA, t["archivo"], tmp)
             if fijo:
-                limpio = limpiar(ruta, {"recorte": fijo, "sonido": t.get("sonido")}, os.path.join(tmp, "limpio.mp4"))
-                almacen.guardar(ESTANTERIA, limpio, t["archivo"])
-                t["marcas"] = "fijo"
+                if _alto_por_ancho(ruta) > fijo["alto"] * 0.5625 + 0.05:      # sin recortar todavía (16:9 entero)
+                    limpio = limpiar(ruta, {"recorte": fijo, "sonido": t.get("sonido")}, os.path.join(tmp, "limpio.mp4"))
+                    almacen.guardar(ESTANTERIA, limpio, t["archivo"])
+                t["marcas"] = FIJO_HECHO
                 hechas += 1
                 paso(f"videoteca: {t['id']} sin el logo ni los rótulos del autor")
                 continue
@@ -363,7 +376,7 @@ def _medidas(canal, versus):
     return dict(VERSUS) if versus and not canal.get("segundos") else escritor.medidas(canal)
 
 
-def _fallos(g, canal, versus):
+def _fallos(g, canal, versus, lista=None):
     """Lo que pide el Cerebro y se puede contar: si falla, el Escritor lo repite (con números) antes de darlo por bueno."""
     m, escenas, fallos = _medidas(canal, versus), g["escenas"], []
     tope = PALABRAS_ESCENA[versus]
@@ -384,7 +397,25 @@ def _fallos(g, canal, versus):
             fallos.append("la primera escena (gancho) y la última (veredicto y pregunta) no llevan «gana»")
         if re.match(r"\s*en gta\b", _normal(escenas[0]["texto"])):
             fallos.append("la voz empieza por «En GTA…»: tiene que empezar por la cosa que se compara")
+    sueltas = _sin_imagen(g, lista or [], versus)
+    if sueltas and (1 in sueltas or len(sueltas) > max(1, (len(escenas) - 1) // 3)):
+        fallos.append(f"en las escenas {sueltas} la voz no habla de nada que se vea en su toma: cambia la toma por una "
+                      "que lo enseñe (mira lo que se ve en el catálogo) o di lo que se ve en ella")
     return fallos
+
+
+def _sin_imagen(g, lista, versus):
+    """Las escenas (contadas desde 1) cuya toma no tiene nada que ver con lo que dice la voz: ninguna palabra de la voz o
+    del rótulo sale en sus etiquetas ni en lo que se ve. La última (la pregunta final) no cuenta. Los jueces lo daban como
+    fallo en 1 de cada 3 juicios de gta, curios y versus («la voz habla de un atraco y se ve un coche paseando», 13 dic)."""
+    por_id = {t["id"]: t for t in lista}
+    escenas, sueltas = g.get("escenas") or [], []
+    for n, e in enumerate(escenas[:-1]):
+        raices = _raices(f"{e.get('rotulo') or ''} {e.get('texto') or ''} {g.get('texto_pantalla') if n == 0 else ''}")
+        tomas_escena = [por_id.get(e.get(h)) for h in (("gta5", "gta6") if versus else ("toma",))]
+        if raices and any(t and not _de_tema(t, raices) for t in tomas_escena):
+            sueltas.append(n + 1)
+    return sueltas
 
 
 def _arreglar(g, lista, versus):
@@ -462,7 +493,7 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
             g = g[0]
         try:
             g = _arreglar(g if isinstance(g, dict) else {}, lista, versus)
-            fallos = _fallos(g, canal, versus)
+            fallos = _fallos(g, canal, versus, lista)
             if fallos and n < intentos - 1:      # el último intento vale con la forma buena: mejor un vídeo que ninguno
                 raise ValueError("; ".join(fallos))
             break
