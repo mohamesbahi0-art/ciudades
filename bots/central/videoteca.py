@@ -35,7 +35,9 @@ JUEGOS = {"gta5": "GTA 5", "gta6": "GTA 6"}
 MIN_TOMAS = 6            # tomas para hacer con clips un vídeo de un canal de un solo juego...
 MIN_FUENTES = 2          # ...sacadas de al menos 2 vídeos distintos (si no, todos los vídeos enseñarían lo mismo)
 MIN_PAREJAS = 2          # cosas con toma de GTA 5 y de GTA 6 para hacer un versus
-PRIMER_CORTE, PLANO_MAX = 1.6, 2.0      # el Cerebro: primer cambio antes del segundo 2 y un plano nuevo cada 1,5-2 s
+# El Cerebro: primer cambio antes del segundo 2 y un plano nuevo cada 1,5-2 s. 14 dic: el primero, antes del segundo 1 (los
+# jueces pedían «el primer corte antes del 0,8-1» en casi todos los juicios de gta, curios y versus: la fuga del segundo 2).
+PRIMER_CORTE, PLANO_MAX = 0.9, 2.0
 VERSUS = {"seg_min": 25, "seg_max": 30, "pal_min": 55, "pal_max": 80, "esc_min": 7, "esc_max": 9}   # 3 rondas de ~8 s
 PALABRAS_ESCENA = {True: 10, False: 14}  # voz por escena como mucho (versus / un solo juego)
 COLORES = {"gta5": "0xE8412F", "gta6": "0x2F7BE8"}
@@ -610,11 +612,22 @@ def _destello(k):
     return "" if k == 0 else ",eq=brightness='0.3*max(0\\,1-t/0.3)':eval=frame"   # se apaga poco a poco: un solo corte
 
 
-def _plano_uno(carpeta, k, ruta, inicio, d, rotulo):
+# Las tomas de GTA 5 son partidas grabadas por gente: llevan la interfaz del juego (minimapa abajo a la izquierda, tiempos de
+# carrera abajo a la derecha, textos de misión, dinero arriba) y a veces la cámara del creador en una esquina. Se mueve todo
+# el rato, así que el detector de logos (lo quieto) no lo ve: los jueces lo daban como fallo grave en 1 de cada 2 versus
+# (14 dic). Se enseña solo el centro de la imagen, un poco hacia arriba, y las esquinas se quedan fuera.
+SIN_HUD = {"gta5": "crop=trunc(iw*0.72/2)*2:trunc(ih*0.72/2)*2:trunc(iw*0.14):trunc(ih*0.10),"}
+
+
+def _sin_hud(juego):
+    return SIN_HUD.get(juego, "")
+
+
+def _plano_uno(carpeta, k, ruta, inicio, d, rotulo, juego=None):
     z, x = _encuadre(k)
     lado = f"min(iw\\,ih)*{z:.2f}"                 # sin comas sueltas: van dentro de la cadena de filtros
     corte = f"{lado}:{lado}:(iw-{lado})*{x:.2f}:(ih-{lado})/2"
-    filtro = ("[0:v]fps=30,split=2[f][p];"
+    filtro = (f"[0:v]fps=30,{_sin_hud(juego)}split=2[f][p];"
               "[f]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:2,eq=brightness=-0.15[fondo];"
               f"[p]crop={corte},scale=1080:1080[c];"       # un cuadrado grande, centrado en la acción
               f"[fondo][c]overlay=0:330{_rotulo(carpeta, k, rotulo, 150)}"
@@ -648,7 +661,7 @@ def _plano_versus(carpeta, k, r5, i5, r6, i6, d, rotulo, gana, cuenta=None, ante
     fuente = f":fontfile={clips.FUENTE}" if os.path.exists(clips.FUENTE) else ""
     l5, l6 = _texto(carpeta, "l5.txt", "GTA 5"), _texto(carpeta, "l6.txt", "GTA 6")
     ancho, alto, letra = (380, 128, 96) if grande else (210, 74, 52)
-    filtro = ("[0:v]fps=30,scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608[a];"
+    filtro = (f"[0:v]fps=30,{_sin_hud('gta5')}scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608[a];"
               "[1:v]fps=30,scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608[b];"
               "[2:v][a]overlay=0:250:shortest=1[t];[t][b]overlay=0:1062:shortest=1"
               f",drawbox=x=24:y=270:w={ancho}:h={alto}:color={COLORES['gta5']}@0.95:t=fill"
@@ -694,6 +707,10 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
         durs = montador.duraciones_escenas([{"texto": e["texto"]} for e in g["escenas"]],
                                            [{"inicio": w["i"]} for w in palabras], total)
         largos = {i: clips._segundos(r) for i, r in rutas.items()}
+        try:
+            juegos = {t["id"]: t.get("juego") for t in tomas()}
+        except Exception:                       # sin el índice, cada toma se enseña entera, como antes
+            juegos = {}
         ultimos = {}
 
         def inicio(i, d):                       # un trozo distinto de la toma en cada plano
@@ -722,7 +739,7 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
                     final=cierre if n == ultima and n > 0 and not e.get("gana") else None))
                 continue
             planos.append(_plano_uno(tmp, k, rutas[e["toma"]], inicio(e["toma"], d), d,
-                                     e.get("rotulo") if n > 0 else None))
+                                     e.get("rotulo") if n > 0 else None, juego=juegos.get(e["toma"])))
         with open(os.path.join(tmp, "lista.txt"), "w") as f:
             f.writelines(f"file '{p}'\n" for p in planos)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "lista.txt", "-c", "copy",
