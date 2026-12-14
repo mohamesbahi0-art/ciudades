@@ -121,6 +121,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   `videoteca._sin_imagen` marca las escenas cuya toma no comparte ninguna palabra con lo que dice la voz o el rótulo
   (la pregunta final no cuenta); si es la primera o más de un tercio, `_fallos` hace que el Escritor lo repita con los
   números de escena. El último intento vale igual (mejor un vídeo que ninguno).
+- El versus suspende con «minimapa, tiempos de carrera, textos de misión, contador de FPS o la cámara del creador en
+  los clips de GTA 5» como fallo grave (14 dic: 1 de cada 2 versus; el canal llevaba desde el 8 dic sin vídeo). Causa:
+  las tomas de GTA 5 son partidas grabadas con la interfaz del juego, que se mueve, y el detector de logos solo quita lo
+  quieto; además el versus enseñaba la toma entera (16:9). Arreglo: `videoteca.SIN_HUD["gta5"]` enseña solo el centro
+  (72 %, un poco hacia arriba) de cada toma de GTA 5, en el versus y en los planos de gta y curios (`_plano_uno` con
+  `juego`). Las de GTA 6 de Video Pump ya van recortadas al guardarlas.
+- Casi todos los juicios de gta, curios y versus piden «el primer corte antes del segundo 0,8-1» por la fuga del segundo
+  2. Arreglo (14 dic): `PRIMER_CORTE` pasa de 1,6 a 0,9 s.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
