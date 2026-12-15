@@ -682,7 +682,9 @@ def _plano_versus(carpeta, k, r5, i5, r6, i6, d, rotulo, gana, cuenta=None, ante
                        f":enable='gte(t,{desde})'")
         filtro += (f",drawtext=textfile={texto}{fuente}:fontsize=104:fontcolor=0x3BD16F:borderw=9:bordercolor=black"
                    f":box=1:boxcolor=black@0.55:boxborderw=18:x=(w-text_w)/2:y={y}:enable='gte(t,{desde})'")
-    filtro += ",format=yuv420p[v]"
+    # el destello también en la pantalla partida: sin él, los cortes solo cambian las dos mitades (el fondo y los rótulos
+    # se quedan quietos) y el medidor del Juzgado no veía ninguno, ni siquiera al cambiar de pareja (15 dic)
+    filtro += f"{_destello(k)},format=yuv420p[v]"
     salida = os.path.join(carpeta, f"p{k:03d}.mp4")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-ss", f"{i5:.2f}", "-i", r5,
                     "-stream_loop", "-1", "-ss", f"{i6:.2f}", "-i", r6,
