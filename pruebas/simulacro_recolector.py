@@ -208,6 +208,19 @@ comprobar(momento["estado"] == "grabado" and momento["en_videoteca"] and momento
           "el momento viral queda listo para su Short, sin grabar nada")
 estado = privado.leer(recolector.ESTADO, {})
 comprobar(set(estado["vistos"]) == {"gta6-pesca", "gta5-broll"}, "apunta los vídeos que ya ha mirado")
+# 2b. Sin vídeos nuevos, la segunda vuelta: los largos que dieron tomas se miran por otros 4 trozos (una sola vez)
+comprobar(recolector.segunda_vuelta(privado.leer(recolector.ESTADO, {})["vistos"]) == ["gta5-broll", "gta6-pesca"],
+          "la segunda vuelta empieza por el vídeo que más tomas dio")
+recolector.LARGO_VUELTA = 100                   # el de prueba dura 200 s (y el de la pesca, 20: ese no vale)
+antes = len(videoteca.tomas())
+otra = recolector.recoger(maximo=5, paso=print)
+comprobar(otra["vistos"] == 2 and MIRADAS["broll"] == 8 and MIRADAS["pesca"] == 1 and otra["tomas"] == 4,
+          f"la segunda vuelta mira solo el largo, por otros 4 trozos ({otra}, {MIRADAS})")
+estado = privado.leer(recolector.ESTADO, {})
+comprobar(len(videoteca.tomas()) == antes + 4 and estado["vistos"]["gta5-broll"]["resultado"] == "hecho"
+          and estado["vistos"]["gta5-broll"]["vuelta2"]["resultado"] == "hecho"
+          and estado["vistos"]["gta6-pesca"]["vuelta2"]["resultado"] == "corto para otra vuelta",
+          "guarda las tomas nuevas y apunta la segunda vuelta sin borrar la primera")
 comprobar(recolector.recoger(maximo=5, paso=print)["vistos"] == 0, "no vuelve a mirar los mismos")
 
 # 3. El momento sale en su Short solo

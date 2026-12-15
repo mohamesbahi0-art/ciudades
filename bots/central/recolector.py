@@ -43,6 +43,11 @@ FUERA = re.compile(r"leak|filtra|s[ıi]zd[ıi]r|trailer|tr[áa]iler|podcast|frid
 MUESTRA, MUESTRAS = 60, 4          # cuánto mira la IA de cada vídeo largo (en trozos)
 TOMAS_POR_VIDEO = 5
 NOTA_MOMENTO, CALIDAD_TOMA = 90, 80
+# Segunda vuelta: la primera vez solo se miran 4 trozos de 60 s de cada vídeo. Cuando ya no quedan vídeos nuevos en el
+# archivo (15 dic: 95 vistos y 0 pendientes; GTA 6 se quedaba en 51 tomas y los vídeos repetían la misma), los largos que
+# ya dieron tomas buenas se miran otra vez por otros 4 trozos que no pisan los primeros.
+TROZOS = {1: (0.15, 0.4, 0.65, 0.88), 2: (0.04, 0.27, 0.52, 0.77)}
+LARGO_VUELTA = 600                 # solo los de 10 min o más: así los trozos de la segunda vuelta no repiten los primeros
 TOPE_VIDEOTECA = 600               # con tantas tomas ya hay para muchos vídeos: deja de recoger (la estantería no crece sin fin)
 
 VER = """Eres el Recolector de clips de una fábrica de Shorts de GTA. Este es un trozo de {segundos} segundos de un vídeo
@@ -233,7 +238,7 @@ def _guardar(estado, url, inicio, x, origen, tmp, momento=False):
     return nuevo
 
 
-def recoger_video(doc, estado, tmp, paso=print):
+def recoger_video(doc, estado, tmp, paso=print, vuelta=1):
     ident = doc["identifier"]
     meta = _pedir(f"https://archive.org/metadata/{ident}")
     archivo = elegir_archivo(meta)
@@ -243,6 +248,8 @@ def recoger_video(doc, estado, tmp, paso=print):
     total = _segundos_de(archivo.get("length")) or clips._segundos(url)
     if total < 6:
         return {"resultado": "demasiado corto"}
+    if vuelta > 1 and total < LARGO_VUELTA:
+        return {"resultado": "corto para otra vuelta"}
     info = meta.get("metadata") or {}
     creador = info.get("creator") or doc.get("creator") or info.get("uploader") or "?"
     creador = _creador_publico(creador[0] if isinstance(creador, list) else creador)
@@ -259,7 +266,7 @@ def recoger_video(doc, estado, tmp, paso=print):
     if total <= MUESTRA * 1.5:
         trozos = [(0.0, total)]
     else:
-        trozos = [(min(total * f, total - MUESTRA), MUESTRA) for f in (0.15, 0.4, 0.65, 0.88)][:MUESTRAS]
+        trozos = [(min(total * f, total - MUESTRA), MUESTRA) for f in TROZOS[vuelta]][:MUESTRAS]
     hecho = {"tomas": [], "momentos": []}
     for k, (inicio, dur) in enumerate(trozos):
         muestra = os.path.join(tmp, f"muestra{k}.mp4")
@@ -291,6 +298,17 @@ def recoger_video(doc, estado, tmp, paso=print):
     return {"resultado": "hecho", **hecho}
 
 
+def segunda_vuelta(vistos):
+    """Los vídeos ya mirados que dieron alguna toma y todavía no han tenido su segunda vuelta (o falló menos de 3 veces),
+    primero los que más dieron."""
+    def pendiente(v):
+        v2 = v.get("vuelta2")
+        return not v2 or (v2.get("resultado") == "error" and int(v2.get("fallos") or 0) < 3)
+    buenos = [(i, v) for i, v in vistos.items() if v.get("resultado") == "hecho"
+              and (v.get("tomas") or v.get("momentos")) and pendiente(v)]
+    return [i for i, v in sorted(buenos, key=lambda x: -(len(x[1].get("tomas") or []) + len(x[1].get("momentos") or [])))]
+
+
 def recoger(maximo=5, paso=print):
     """Mira hasta `maximo` vídeos nuevos. Devuelve cuántas tomas y momentos ha traído."""
     try:
@@ -306,30 +324,39 @@ def recoger(maximo=5, paso=print):
     vistos = estado.setdefault("vistos", {})
     nuevos = [d for d in buscar() if d["identifier"] not in vistos or
               (vistos[d["identifier"]].get("resultado") == "error" and int(vistos[d["identifier"]].get("fallos") or 0) < 3)]
+    lote = [(d, 1) for d in nuevos[:maximo]]
+    lote += [({"identifier": i}, 2) for i in segunda_vuelta(vistos)][:maximo - len(lote)]
     traidas = {"tomas": 0, "momentos": 0, "vistos": 0}
+    primeros = 0
     cuaderno = privado.cuaderno("recolector_clips")
-    for doc in nuevos[:maximo]:
+    for doc, vuelta in lote:
         tmp = tempfile.mkdtemp(prefix="recolector-")
         ident = doc["identifier"]
+        antes = (vistos.get(ident) or {}) if vuelta == 1 else ((vistos.get(ident) or {}).get("vuelta2") or {})
         try:
-            r = recoger_video(doc, estado, tmp, paso)
+            r = recoger_video(doc, estado, tmp, paso, vuelta=vuelta)
         except gemini.SinIA:
             paso("recolector: la IA no contesta; lo demás, mañana")
             break
         except Exception as e:
-            antes = vistos.get(ident) or {}
             r = {"resultado": "error", "fallos": int(antes.get("fallos") or 0) + 1, "error": f"{type(e).__name__}"}
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        vistos[ident] = dict(r, fecha=privado.ahora())
+        if vuelta == 1:
+            vistos[ident] = dict(r, fecha=privado.ahora())
+            primeros += 1
+        else:                                   # la primera vuelta se queda como estaba
+            vistos[ident]["vuelta2"] = dict(r, fecha=privado.ahora())
         traidas["vistos"] += 1
         traidas["tomas"] += len(r.get("tomas") or [])
         traidas["momentos"] += len(r.get("momentos") or [])
         privado.guardar_estado("clips/recolector.json", estado)
-        paso(f"recolector: un vídeo mirado ({r['resultado']}): {len(r.get('tomas') or [])} tomas y "
+        paso(f"recolector: un vídeo mirado{' otra vez' if vuelta > 1 else ''} ({r['resultado']}): "
+             f"{len(r.get('tomas') or [])} tomas y "
              f"{len(r.get('momentos') or [])} momentos")
     estado["ultimo"] = privado.ahora()
-    estado["pendientes"] = max(0, len(nuevos) - traidas["vistos"])
+    estado["pendientes"] = max(0, len(nuevos) - primeros)
+    estado["segunda_vuelta"] = len(segunda_vuelta(vistos))
     privado.guardar_estado("clips/recolector.json", estado)
     cuaderno.apuntar("ronda", traidas)
     cuaderno.guardar()

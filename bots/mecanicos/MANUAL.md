@@ -129,6 +129,16 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   `juego`). Las de GTA 6 de Video Pump ya van recortadas al guardarlas.
 - Casi todos los juicios de gta, curios y versus piden «el primer corte antes del segundo 0,8-1» por la fuga del segundo
   2. Arreglo (14 dic): `PRIMER_CORTE` pasa de 1,6 a 0,9 s.
+- El versus sigue suspendiendo con «el primer corte es demasiado tardío (2,2 s)» aunque `PRIMER_CORTE` sea 0,9 (15 dic,
+  hasta con 88 y 2 de 3 votos). Causa: en la pantalla partida solo cambian las dos mitades (el fondo, los rótulos y los
+  subtítulos se quedan quietos) y el medidor (`fotogramas.py`, `scene > 0.25`) daba 0,19-0,22: no veía NINGÚN corte, ni
+  al cambiar de pareja. Arreglo: `_plano_versus` lleva también `_destello(k)` (como `_plano_uno`): los cortes dan 0,6-0,75.
+  Para comprobarlo: monta 3 planos con `_plano_versus`, júntalos y pasa `select='gt(scene,0.25)',showinfo`.
+- El Recolector se queda sin vídeos nuevos (15 dic: 95 vistos, 0 pendientes; GTA 6 con 51 tomas y vídeos que repiten
+  la misma toma). Arreglo: segunda vuelta (`recolector.segunda_vuelta`): sin vídeos nuevos, los de 10 min o más que ya
+  dieron tomas se miran por otros 4 trozos (`TROZOS[2]`, que no pisan los primeros), una sola vez cada uno
+  (`vistos[id].vuelta2`). `recolector.json → segunda_vuelta` dice cuántos quedan. Si llega a 0 y siguen faltando tomas,
+  toca buscar otra fuente libre (siempre CC BY o CC0).
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
