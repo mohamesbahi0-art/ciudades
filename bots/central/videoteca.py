@@ -135,7 +135,12 @@ def etiquetas_de(m):
 def disponibles(canal):
     juegos = canal.get("videoteca_juegos") or (["gta5", "gta6"] if canal.get("tipo") == "versus" else ["gta6"])
     fuera = perdidas()                                  # las que ya se sabe que no están en la estantería
-    return [t for t in tomas() if t.get("juego") in juegos and t.get("id") not in fuera]
+    lista = [t for t in tomas() if t.get("juego") in juegos and t.get("id") not in fuera]
+    # las que los jueces han pillado sucias (interfaz de otra app, webcam, marca de agua) se apartan, salvo que sin
+    # ellas el canal se quedara sin tomas bastantes para hacer vídeos
+    malas = {i for i, x in vetadas().items() if float(x.get("puntos") or 0) >= VETO_TOPE}
+    limpias = [t for t in lista if t.get("id") not in malas]
+    return limpias if malas and _basta(canal, limpias) else lista
 
 
 def parejas(lista):
@@ -150,7 +155,10 @@ def parejas(lista):
 def suficientes(canal):
     if not canal.get("videoteca"):
         return False
-    lista = disponibles(canal)
+    return _basta(canal, disponibles(canal))
+
+
+def _basta(canal, lista):
     if canal.get("tipo") == "versus":
         return len(parejas(lista)) >= MIN_PAREJAS
     fuentes = {t.get("fuente") or t.get("enlace") or t.get("creador") for t in lista}
@@ -177,9 +185,11 @@ def catalogo(lista, maximo=30, tema=""):
     Si hay tomas de los dos juegos (el versus), la mitad de cada uno: antes salían 29 de GTA 5 y 1 de GTA 6 (un barco),
     y todos los versus enseñaban barcos y aviones aunque hablaran de coches (12 dic)."""
     raices = _raices(tema)
+    sospecha = {i: float(x.get("puntos") or 0) for i, x in vetadas().items()}
 
-    def orden(t):
-        return (-_de_tema(t, raices), int(t.get("usos") or 0), -float(t.get("calidad") or 0))
+    def orden(t):            # las que un juez ya vio sucias, detrás de las limpias que pegan igual
+        return (-_de_tema(t, raices), sospecha.get(t.get("id"), 0) > 0, int(t.get("usos") or 0),
+                -float(t.get("calidad") or 0))
     juegos = sorted({t.get("juego") for t in lista})
     if len(juegos) > 1:
         cupo = max(1, maximo // len(juegos))
@@ -215,6 +225,7 @@ def apuntar_usos(ids):
             t["usos"] = int(t.get("usos") or 0) + 1
             t["ultimo_uso"] = ahora
     _guardar(lista)
+    _perdonar(ids)
 
 
 # ---------- el Archivero de clips ----------
@@ -533,6 +544,131 @@ def _apuntar_perdida(i):
         pass
 
 
+# ---------- tomas sucias que han visto los jueces ----------
+# Del 13 al 16 dic, 1 de cada 4 suspensos de gta, curios y versus llevaba como fallo grave algo de la toma: la interfaz
+# de otra app («botón X», «iconos laterales», flechas), la webcam o la cara del creador, marcas de agua o webs. Se
+# cambiaba en el arreglo, pero el siguiente vídeo volvía a coger la misma toma. Ahora el Montador apunta qué toma se ve
+# en cada segundo (la «línea») y, tras el juicio, cada toma que sale en un fotograma con esa pega se lleva 1 punto
+# (si el juez no dice el fotograma, 1/3 a cada toma del vídeo); la que se ve durante una pantalla negra, también 1.
+# Con 2 puntos se aparta (si quedan tomas bastantes para el canal); cada vídeo aprobado en el que sale le quita 1.
+VETADAS = os.path.join("estado", "clips", "vetadas.json")
+VETO_TOPE = 2.0
+_SUCIO = re.compile(r"interfaz|\bui\b|icono|bot[oó]n|flecha|marca(s)? de agua|logo|webcam|streamer|\bcaras?\b|creador|"
+                    r"nombre de(l)? canal|www\.|\.com\b|terceros|otras? apps?|plataforma|minimapa|\bhud\b|fps", re.I)
+_FOTOS = re.compile(r"fotogramas?\s+((?:\d+\s*(?:,|y|e|-)?\s*)+)", re.I)
+
+
+def vetadas():
+    return (privado.leer(VETADAS, {}) or {}).get("tomas") or {}
+
+
+def _guardar_vetadas(d):
+    privado.escribir(VETADAS, {"tomas": d, "tope": VETO_TOPE, "actualizado": privado.ahora()})
+
+
+def guardar_linea(planos, ruta):
+    """planos: [(segundos, [ids de las tomas que se ven])] en orden. Deja «qué se ve en cada segundo» junto al vídeo."""
+    t, linea = 0.0, []
+    for d, ids in planos:
+        linea.append({"desde": round(t, 2), "hasta": round(t + d, 2), "tomas": list(ids)})
+        t += d
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(linea, f)
+
+
+def _juego_nombrado(texto):
+    t = texto.upper().replace(" ", "")
+    cinco, seis = bool(re.search(r"GTA(5|V)(?!I)", t)), bool(re.search(r"GTA(6|VI)", t))
+    return "gta5" if cinco and not seis else "gta6" if seis and not cinco else None
+
+
+def pegas_de_toma(fallos, fotos, linea):
+    """{id: puntos} de las tomas a las que apuntan los fallos graves de «cosas de otros» en la imagen."""
+    juegos = {t["id"]: t.get("juego") for t in tomas()}
+    todas = sorted({i for p in linea for i in p.get("tomas") or []})
+    puntos = {}
+    for fallo in fallos or []:
+        fallo = str(fallo)
+        if not _SUCIO.search(fallo):
+            continue
+        juego = _juego_nombrado(fallo)
+        numeros = [int(n) for m in _FOTOS.finditer(fallo) for n in re.findall(r"\d+", m.group(1))]
+        if numeros:
+            culpables, valor = set(), 1.0
+            for n in numeros:
+                if 1 <= n <= len(fotos):
+                    seg = float(fotos[n - 1].get("segundo") or 0)
+                    for p in linea:
+                        if p["desde"] - 0.05 <= seg < p["hasta"] + 0.05:
+                            culpables |= set(p.get("tomas") or [])
+        else:
+            culpables, valor = set(todas), 1 / 3
+        if juego:
+            culpables = {i for i in culpables if juegos.get(i) in (juego, None)}
+        for i in culpables:
+            puntos[i] = max(puntos.get(i, 0), valor)       # un mismo juicio no le cuenta dos veces la misma pega
+    return puntos
+
+
+def negras_de_toma(negras, linea):
+    """Las tomas que se ven mientras hay pantalla negra de casi un segundo o más (la que mide el Juzgado)."""
+    culpables = set()
+    for n in negras or []:
+        desde, hasta = float(n.get("desde") or 0), float(n.get("hasta") or 0)
+        if hasta - desde < 0.8:
+            continue
+        for p in linea:
+            if p["desde"] < hasta and desde < p["hasta"]:
+                culpables |= set(p.get("tomas") or [])
+    return culpables
+
+
+def apuntar_pegas(fallos, datos_juicio, ruta_linea, paso=print):
+    """Tras el juicio de un vídeo con tomas: suma los puntos de las tomas sucias. Nunca tumba el turno."""
+    try:
+        with open(datos_juicio, encoding="utf-8") as f:
+            datos = json.load(f)
+        fotos = datos.get("fotogramas") or []
+        negras = datos.get("pantallas_negras") if any("pantalla negra" in str(x).lower() for x in fallos or []) else []
+        with open(ruta_linea, encoding="utf-8") as f:
+            linea = json.load(f)
+        puntos = pegas_de_toma(fallos, fotos, linea)
+        for i in negras_de_toma(negras, linea):     # la pantalla negra sale de una toma con un trozo a oscuras
+            puntos[i] = max(puntos.get(i, 0), 1.0)
+        if not puntos:
+            return []
+        d, ahora, apartadas = vetadas(), privado.ahora(), []
+        for i, p in puntos.items():
+            x = d.setdefault(i, {"puntos": 0})
+            antes = float(x.get("puntos") or 0)
+            x["puntos"] = round(antes + p, 2)
+            x["ultima"] = ahora
+            x["motivos"] = ((x.get("motivos") or []) + [next((str(f)[:160] for f in fallos if _SUCIO.search(str(f))),
+                                                               "")])[-3:]
+            if antes < VETO_TOPE <= x["puntos"]:
+                apartadas.append(i)
+        _guardar_vetadas(d)
+        paso("montador", f"tomas con pegas de los jueces: {', '.join(sorted(puntos))}"
+             + (f" (se apartan: {', '.join(apartadas)})" if apartadas else ""))
+        return apartadas
+    except Exception as e:
+        paso("montador", f"no he podido apuntar las tomas sucias ({type(e).__name__})")
+        return []
+
+
+def _perdonar(ids):
+    """Una toma que sale en un vídeo aprobado no estaba tan sucia: se le quita 1 punto."""
+    try:
+        d = vetadas()
+        tocadas = [i for i in ids if i in d]
+        for i in tocadas:
+            d[i]["puntos"] = round(max(0.0, float(d[i].get("puntos") or 0) - 1), 2)
+        if tocadas:
+            _guardar_vetadas(d)
+    except Exception:
+        pass
+
+
 def bajar(ids, carpeta):
     """Baja las tomas del montaje. Una toma cuyo archivo ya no está en la estantería no rompe el turno: se apunta como
     perdida (no se vuelve a elegir) y el vídeo sigue con las demás. Solo falla si no queda ninguna."""
@@ -729,7 +865,9 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
         cuentas = [(0, 0)] + marcador(g["escenas"]) if versus else []      # el marcador antes de cada escena
         cierre = veredicto(g["escenas"]) if versus else None
         ultima = len(g["escenas"]) - 1
+        linea = []
         for k, (n, e, d, final) in enumerate(_planos(g["escenas"], durs)):
+            linea.append((d, [e["gta5"], e["gta6"]] if versus else [e["toma"]]))
             if versus:
                 sube = bool(final and e.get("gana"))              # el marcador cambia cuando sale el ganador
                 planos.append(_plano_versus(
@@ -742,6 +880,10 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
                 continue
             planos.append(_plano_uno(tmp, k, rutas[e["toma"]], inicio(e["toma"], d), d,
                                      e.get("rotulo") if n > 0 else None, juego=juegos.get(e["toma"])))
+        try:
+            guardar_linea(linea, os.path.abspath(salida) + ".linea.json")
+        except Exception:
+            pass
         with open(os.path.join(tmp, "lista.txt"), "w") as f:
             f.writelines(f"file '{p}'\n" for p in planos)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "lista.txt", "-c", "copy",

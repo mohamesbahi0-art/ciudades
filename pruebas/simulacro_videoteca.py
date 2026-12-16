@@ -199,7 +199,8 @@ def falso(texto, imagenes=(), **kw):
     if "miembro del jurado" in texto:
         return {"voto": "inocente", "nota": 85, "porque": "engancha"}
     if "Escribe los dos alegatos" in texto:
-        return {"defensa": "Engancha.", "fiscalia": "Podría ser más corto.", "fallos_graves": []}
+        return {"defensa": "Engancha.", "fiscalia": "Podría ser más corto.", "fallos_graves":
+                ["Se ve un botón de otra app en el fotograma 2"] if VISTO.get("nota_jueces") else []}
     if "Tres jueces deciden" in texto and VISTO.get("nota_jueces"):     # se queda cerca de la nota mínima
         n = VISTO["nota_jueces"]
         return {"votos": [{"juez": j, "voto": "no_sube", "nota": n, "razon": "le falta un poco"}
@@ -422,6 +423,7 @@ comprobar(codigo == 0 and resumen.get("destino_resultado") != "subido" and pend 
 comprobar("REHAZ ESTE VÍDEO (versión 2)" in VISTO["guiones"][-1] and "quita la interfaz" in VISTO["guiones"][-1]
           and "Escribe un guion distinto" not in VISTO["guiones"][-1],
           "la segunda oportunidad corrige el mismo guion con lo que dijeron los jueces")
+comprobar(videoteca.vetadas(), "la toma con el botón de otra app queda apuntada como sucia")
 comprobar(turno.arreglo_pendiente("gta", "estudio") is None, "un turno animado no coge el arreglo de la Videoteca")
 turno._guardar_arreglo("gta", None)            # lo que hace un turno animado al acabar: no lo borra
 comprobar(turno.arreglo_pendiente("gta", "tomas"), "ni lo borra")
@@ -468,6 +470,40 @@ comprobar(videoteca._sin_imagen(suelto, solo6, False) == [1],
 comprobar(any("no habla de nada que se vea" in f for f in videoteca._fallos(
     dict(suelto, narracion="Así se hace un atraco"), {"tipo": "gta"}, False, solo6)),
     "y el Escritor tiene que cambiarla antes de dar el guion por bueno")
+
+# 7. La toma sucia que ve el juez (interfaz de otra app, webcam) no vuelve al siguiente vídeo (16 dic)
+gta = privado.canal("gta")
+antes = {t["id"] for t in videoteca.disponibles(gta)}
+d = os.path.join(TMP, "pegas")
+os.makedirs(d, exist_ok=True)
+json.dump({"fotogramas": [{"archivo": f"f{n}.jpg", "segundo": s} for n, s in
+                          enumerate([0.3, 1.2, 2.5, 6.0, 11.0, 16.0, 19.8], 1)]}, open(os.path.join(d, "datos.json"), "w"))
+videoteca.guardar_linea([(0.9, ["V-1"]), (2.0, ["V-2"]), (4.0, ["V-3"]), (6.0, ["V-4"]), (7.0, ["V-1"])],
+                        os.path.join(d, "v.mp4.linea.json"))
+fallos = ["Presencia de elementos de interfaz (botón 'X') en el fotograma 5", "pantalla negra",
+          "Se ve la cara/webcam del creador en los fotogramas 3 y 4"]
+comprobar(videoteca.pegas_de_toma(fallos, json.load(open(os.path.join(d, "datos.json")))["fotogramas"],
+                                  json.load(open(os.path.join(d, "v.mp4.linea.json")))) == {"V-4": 1.0, "V-2": 1.0, "V-3": 1.0},
+          "cada pega apunta a la toma que se ve en ese fotograma (la pantalla negra no es de una toma)")
+for _ in range(2):
+    videoteca.apuntar_pegas(fallos, os.path.join(d, "datos.json"), os.path.join(d, "v.mp4.linea.json"), paso=lambda *x: None)
+ahora_hay = {t["id"] for t in videoteca.disponibles(gta)}
+comprobar(not {"V-2", "V-3", "V-4"} & ahora_hay and "V-1" in ahora_hay if videoteca._basta(
+    gta, [t for t in videoteca.tomas() if t["juego"] == "gta6" and t["id"] not in ("V-2", "V-3", "V-4")])
+    else ahora_hay == antes,
+          f"con 2 pegas se aparta del catálogo ({sorted(antes - ahora_hay)})")
+sin_numero = videoteca.pegas_de_toma(["Elementos de la interfaz de la plataforma de origen (iconos laterales)"], [],
+                                     [{"desde": 0, "hasta": 2, "tomas": ["V-1", "V-5"]}])
+comprobar(sin_numero == {"V-1": 1 / 3, "V-5": 1 / 3}, "si el juez no dice el fotograma, un poco a cada toma del vídeo")
+comprobar(videoteca.pegas_de_toma(["webcam en el clip de GTA 5, fotograma 1"], [{"segundo": 0.3}],
+                                  [{"desde": 0, "hasta": 1, "tomas": ["V-5", "V-1"]}]) == {"V-5": 1.0},
+          "en el versus, si dice de qué juego es, solo la de ese juego")
+comprobar(videoteca.negras_de_toma([{"desde": 3.2, "hasta": 4.5}, {"desde": 9, "hasta": 9.3}],
+                                   json.load(open(os.path.join(d, "v.mp4.linea.json")))) == {"V-3"},
+          "la pantalla negra larga apunta a la toma que se veía (un fundido corto no)")
+previo = videoteca.vetadas()["V-3"]["puntos"]
+videoteca._perdonar(["V-3"])
+comprobar(videoteca.vetadas()["V-3"]["puntos"] == previo - 1, "un vídeo aprobado con esa toma le quita un punto")
 
 shutil.rmtree(TMP, ignore_errors=True)
 print("Simulacro de la videoteca: todo bien")

@@ -857,6 +857,9 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
             raise
         v["intento"] = intento
         v["version"] = version
+        if v.get("fallos_graves") and not a.prueba:     # la toma sucia que vio el juez no vuelve al siguiente vídeo
+            videoteca.apuntar_pegas(v["fallos_graves"], os.path.join(trabajo, f"juicio{intento}", "datos.json"),
+                                    video + ".linea.json", paso)
         id_tribunal = tribunal.guardar_juicio(clave, g, v, prueba=a.prueba)
         id_juicio = cuadernos["juez_guardia"].apuntar("juicio", {"canal": clave, "guion": id_guion,
                                                                  "veredicto": v["veredicto"], "total": v.get("total")})
