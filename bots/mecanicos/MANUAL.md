@@ -139,6 +139,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   dieron tomas se miran por otros 4 trozos (`TROZOS[2]`, que no pisan los primeros), una sola vez cada uno
   (`vistos[id].vuelta2`). `recolector.json → segunda_vuelta` dice cuántos quedan. Si llega a 0 y siguen faltando tomas,
   toca buscar otra fuente libre (siempre CC BY o CC0).
+- gta, curios y versus suspenden una y otra vez con la MISMA pega de la toma (16 dic: 1 de cada 4 suspensos del 13 al 16;
+  versus con 90 y curios con 85 tirados por «botón X», «iconos laterales de la plataforma», flechas, webcam del
+  creador, marcas de agua o pantalla negra). Causa: el arreglo cambiaba la toma, pero el siguiente vídeo la volvía a
+  coger. Arreglo: el Montador deja junto al vídeo qué toma se ve en cada segundo (`<video>.linea.json`) y, tras el
+  juicio, `videoteca.apuntar_pegas` le pone 1 punto a la toma del fotograma que nombra el juez (1/3 a cada toma si no
+  dice cuál; 1 a la que se ve durante una pantalla negra de 0,8 s o más) en `estado/clips/vetadas.json`. Con 2 puntos
+  `disponibles` la aparta (solo si quedan tomas bastantes para el canal) y el catálogo pone detrás las que tienen
+  alguno; cada vídeo aprobado en que sale le quita 1. No se borra nada: para devolver una toma, baja sus `puntos`.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
