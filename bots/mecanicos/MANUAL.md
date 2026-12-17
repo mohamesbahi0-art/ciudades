@@ -147,6 +147,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   dice cuál; 1 a la que se ve durante una pantalla negra de 0,8 s o más) en `estado/clips/vetadas.json`. Con 2 puntos
   `disponibles` la aparta (solo si quedan tomas bastantes para el canal) y el catálogo pone detrás las que tienen
   alguno; cada vídeo aprobado en que sale le quita 1. No se borra nada: para devolver una toma, baja sus `puntos`.
+- gta y curios sin vídeo desde el 13 dic (notas 58-84 con mínimo 85): 1 de cada 5 juicios de gta, curios y versus
+  (14-17 dic) decía «bulo», «GTA 6 no ha salido» o «un juego que no existe». Causa: la IA de los jurados, del Cine y de
+  los jueces tiene información de antes de noviembre de 2026 y no sabe que GTA 6 ya salió, así que las noticias reales
+  del Reportero (récords, baneos, fallos, ventas) le parecían inventadas. Arreglo: `ia.preguntar` añade al final de
+  cada pregunta la fecha de hoy y los hechos de `ia.ACTUALIDAD` que vienen al caso (solo si la pregunta nombra sus
+  palabras). Para otro hecho que la IA no sepa, sin tocar código: `config/fabrica.json → actualidad`
+  (`[{"si": ["palabra"], "hecho": "..."}]`, en el privado). Para comprobarlo: buscar «no ha salido|bulo» en
+  `estado/juzgado/juicios/` de los días siguientes.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja

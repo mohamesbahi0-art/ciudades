@@ -10,6 +10,8 @@ Claude). Por eso el Juzgado pide la confirmación con `solo_primera=True` y mira
 Mismo contrato que gemini.preguntar: devuelve el JSON y, si nadie contesta, lanza gemini.SinIA.
 Qué cerebro pensó la última vez: quien() → {"motor": "claude"|"gemini"|"gemma"|"groq"…, ...}.
 """
+import datetime as dt
+
 from bots.comun import claude, gemini
 
 SinIA = gemini.SinIA
@@ -19,6 +21,37 @@ ESCRIBEN = ("guionista", "arreglo")
 
 
 DE_PRIMERA = ("claude",) + tuple(gemini.DE_PRIMERA)
+
+# Lo que ya ha pasado y la IA puede no saber (su información es de antes). Taller 17 dic: los jurados y los jueces
+# llamaban «bulo» a las noticias de GTA 6 porque creían que el juego no había salido, y gta y curios suspendían por eso.
+# Cada hecho entra solo si la pregunta habla de alguna de sus palabras. Se amplía o se cambia sin tocar código en
+# config/fabrica.json → «actualidad»: [{"si": ["palabra", ...], "hecho": "..."}] (va delante de estos).
+ACTUALIDAD = [
+    {"si": ["gta 6", "gta vi", "gta6", "grand theft auto vi"],
+     "hecho": ("GTA 6 (Grand Theft Auto VI) YA ha salido: se puso a la venta en noviembre de 2026, en consolas. Hay "
+               "millones de jugadores, partidas, récords, fallos, baneos, parches y noticias reales de jugadores. Que un vídeo hable de cosas que pasan al jugarlo NO es un bulo por eso; "
+               "juzga si el dato concreto es creíble y está bien contado.")},
+]
+
+
+def _actualidad(texto):
+    """La fecha de hoy y los hechos que vienen al caso, para poner al final de la pregunta."""
+    try:
+        from bots.comun import privado
+        extra = (privado.ajustes() or {}).get("actualidad") or []
+    except Exception:
+        extra = []
+    bajo = texto.lower()
+    hechos = []
+    for h in list(extra) + ACTUALIDAD:
+        if isinstance(h, dict) and h.get("hecho") and any(str(p).lower() in bajo for p in h.get("si") or []):
+            if h["hecho"] not in hechos:
+                hechos.append(h["hecho"])
+    hoy = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    cabeza = f"(Hoy es {hoy}. Tu información puede ser de antes de esta fecha."
+    if hechos:
+        cabeza += " Lo que ya ha pasado, y es verdad aunque no lo sepas: " + " ".join(hechos)
+    return "\n\n" + cabeza + ")"
 
 
 def quien():
@@ -61,7 +94,10 @@ def _con_gemini(texto, papel, kw):
 
 def preguntar(texto, papel=None, solo_primera=False, **kw):
     """papel: «guionista», «ideas», «juez»… (o nada: la IA gratis). El resto de opciones, como en gemini.preguntar.
-    solo_primera: solo cerebros de primera (Gemini de primera o Claude); lo usa el Juzgado para confirmar un aprobado."""
+    solo_primera: solo cerebros de primera (Gemini de primera o Claude); lo usa el Juzgado para confirmar un aprobado.
+    Al final de la pregunta va la fecha de hoy y lo que ya ha pasado (ACTUALIDAD), para que no juzgue con datos viejos."""
+    if isinstance(texto, str):
+        texto = texto + _actualidad(texto)
     try:
         a = claude.ajustes() if papel else {}
     except Exception:
