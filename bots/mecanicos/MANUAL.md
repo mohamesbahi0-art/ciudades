@@ -155,6 +155,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   palabras). Para otro hecho que la IA no sepa, sin tocar código: `config/fabrica.json → actualidad`
   (`[{"si": ["palabra"], "hecho": "..."}]`, en el privado). Para comprobarlo: buscar «no ha salido|bulo» en
   `estado/juzgado/juicios/` de los días siguientes.
+- gta, curios y versus con «pantalla negra» de 1-2 s en mitad del vídeo (7 suspensos del 15 al 17 dic, alguno con 88 y
+  91 de dos jueces). Causa: el plano cogía al azar el trozo de la toma que está a oscuras (fundido, pantalla de carga,
+  túnel) y la pega solo apartaba la toma DESPUÉS del suspenso. Arreglo: `videoteca.tramos_oscuros` mide con blackdetect
+  dónde está oscura cada toma antes de montar y `elegir_inicio` elige para cada plano un trozo sin oscuridad.
+- La voz leía notas del guion («toma uno», «en esta toma», «tres: aquí se ve») y repetía frases (17 dic). Causa: el
+  Locutor leía `narracion` tal cual la escribía la IA, que no siempre era la suma de los textos de las escenas (y
+  entonces cada plano salía con la frase de otro). Arreglo: `videoteca._arreglar` limpia cada escena con
+  `limpiar_voz` y la narración es justo la suma de las escenas.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja

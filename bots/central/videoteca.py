@@ -69,7 +69,7 @@ TOMAS DISPONIBLES (usa solo estas, por su código):
 {idea}
 Devuelve SOLO un JSON:
 {{"idea": "una línea", "titulo": "título de 70 caracteres como mucho, con gancho, 1 o 2 emojis y acabado en #shorts",
-  "texto_pantalla": "{pantalla}", "narracion": "todo lo que dice la voz, entero",
+  "texto_pantalla": "{pantalla}", "narracion": "todo lo que dice la voz, entero (la suma de los textos de las escenas)",
   "escenas": [{escena}],
   "descripcion": "una o dos frases", "hashtags": ["#3 a 5 hashtags del tema"]{fuentes_usadas}}}
 Entre {esc_min} y {esc_max} escenas, en orden, que juntas cubran toda la narración."""
@@ -78,7 +78,7 @@ FORMATO_UNO = """- Cada escena enseña UNA toma. Varía: no pongas la misma toma
 - La toma de la PRIMERA escena tiene que enseñar ya la cosa de la que habla el título (nada de planos de ambiente antes),
   y «texto_pantalla» la nombra con 3 a 5 palabras («EL PERRO EN MOTO»). Si ninguna toma enseña eso, cambia de tema.
 - «rotulo» (si quieres): de 1 a 3 palabras grandes que refuerzan lo que se dice («¡MIRA EL AGUA!»)."""
-ESCENA_UNO = '{"texto": "las frases exactas de la narración de esta escena", "toma": "código", "rotulo": "opcional"}'
+ESCENA_UNO = '{"texto": "las frases exactas que dice la voz en esta escena (sin notas: nada de «toma 1» ni «aquí se ve»)", "toma": "código", "rotulo": "opcional"}'
 
 FORMATO_VERSUS = """- Es un GTA 5 contra GTA 6 en pantalla partida: arriba GTA 5 y abajo GTA 6, a la vez. El Montador pone solo
   la etiqueta de cada juego, el rótulo «GANA GTA 5/6» al acabar cada ronda, el MARCADOR (1-0, 1-1, 2-1) y el veredicto
@@ -431,10 +431,40 @@ def _sin_imagen(g, lista, versus):
     return sueltas
 
 
+# El 17 dic los jueces suspendieron vídeos porque la voz leía notas del guion («toma uno», «en esta toma», «tres: aquí
+# se ve») y repetía frases al final: la voz leía «narracion» tal cual la escribió la IA, que a veces no era lo mismo que
+# los textos de las escenas (y entonces cada plano salía con la frase de otro). Ahora la voz es justo la suma de los
+# textos de las escenas, sin notas de montaje.
+_NOTAS = [re.compile(x, re.I) for x in (
+    r"\([^)]*\)|\[[^\]]*\]|\{[^}]*\}",                                  # (acotaciones) [notas] {marcas}
+    r"\b(?:(?:en|con) )?(?:(?:la|esta) )?tomas?\s+(?:n[ºo.]?\s*)?"           # «toma uno», «en la toma 3»
+    r"(?:\d+|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|[A-Z]-\d+)\b[,:.]?",
+    r"\b(?:(?:en|con) )?(?:esta|la|otra|cada|las|estas) tomas?\b[,:.]?",     # «en esta toma», «la toma»
+    r"\b[A-Z]-\d{2,}\b",                                                   # códigos de toma («A-033»)
+    r"^\s*(?:escena|plano|parte)\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s*[:.\-–]\s*",
+    r"^\s*(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s*[:.)\-–]\s+",  # «tres: aquí se ve»
+)]
+
+
+def limpiar_voz(texto):
+    """Lo que dice la voz, sin las notas de montaje que a veces cuela la IA."""
+    t = str(texto or "")
+    for patron in _NOTAS:
+        t = patron.sub(" ", t)
+    t = re.sub(r"\s+([,.;:!?])", r"\1", re.sub(r"\s+", " ", t)).strip(" ,;:-–")
+    return t[:1].upper() + t[1:] if t else t
+
+
 def _arreglar(g, lista, versus):
-    """Comprueba que cada escena usa tomas que existen (y del juego que toca); si no, pone la que mejor pega."""
+    """Comprueba que cada escena usa tomas que existen (y del juego que toca); si no, pone la que mejor pega. La voz
+    dice exactamente los textos de las escenas, en orden y sin notas de montaje."""
     por_id = {t["id"]: t for t in lista}
     escenas = [e for e in g.get("escenas") or [] if isinstance(e, dict) and str(e.get("texto") or "").strip()]
+    for e in escenas:
+        e["texto"] = limpiar_voz(e["texto"])
+    escenas = [e for e in escenas if _palabras(e["texto"])]
+    if escenas:
+        g["narracion"] = " ".join(e["texto"] for e in escenas)
     if len(escenas) < 2 or not str(g.get("narracion") or "").strip() or not g.get("titulo"):
         raise ValueError("el guion con tomas no tiene la forma pedida")
     usadas = []
@@ -830,6 +860,40 @@ def _plano_versus(carpeta, k, r5, i5, r6, i6, d, rotulo, gana, cuenta=None, ante
     return salida
 
 
+# Del 15 al 17 dic, 7 vídeos de gta y curios suspendieron con «pantalla negra» de casi 1-2 s en mitad del vídeo: el plano
+# cogía justo el trozo de la toma que está a oscuras (un fundido, una pantalla de carga, un túnel). Vetar la toma entera
+# era tarde (el vídeo ya estaba hecho) y tiraba lo bueno que tiene. Ahora el Montador mira antes dónde está oscura cada
+# toma y elige para cada plano un trozo sin oscuridad.
+OSCURO = "blackdetect=d=0.15:pix_th=0.12:pic_th=0.90"
+
+
+def tramos_oscuros(ruta):
+    """[(desde, hasta)] de los trozos de la toma que se ven negros o casi. Si no se puede medir, [] (como antes)."""
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", ruta, "-vf", OSCURO, "-an", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=120)
+        return [(float(a), float(b)) for a, b in
+                re.findall(r"black_start:\s*([\d.]+)\s+black_end:\s*([\d.]+)", r.stderr)]
+    except Exception:
+        return []
+
+
+def elegir_inicio(hueco, d, oscuros, usados, azar):
+    """Dónde empieza el plano de d segundos dentro de [0, hueco]: sin tocar los trozos oscuros (con 0,15 s de margen) y,
+    si se puede, lejos de los trozos que ya salieron de esa toma. Si toda la toma está a oscuras, el menos oscuro."""
+    def oscuridad(x):
+        return sum(max(0.0, min(x + d, b + 0.15) - max(x, a - 0.15)) for a, b in oscuros)
+    lejos = min(2.0, hueco / 3)
+    candidatos = [round(azar.uniform(0, hueco), 2) for _ in range(24)] + [round(hueco * k / 8, 2) for k in range(9)]
+    for x in candidatos:                       # lo de siempre: uno al azar, nuevo y sin oscuridad
+        if oscuridad(x) == 0 and all(abs(x - y) > lejos for y in usados):
+            return x
+    claros = [x for x in candidatos if oscuridad(x) == 0]
+    if claros:                                 # sin oscuridad aunque repita un poco
+        return max(claros, key=lambda x: min([abs(x - y) for y in usados] or [hueco]))
+    return min(candidatos, key=oscuridad)
+
+
 def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
     """El Short con tomas: planos de 2-3 s de la toma de cada escena (cada vez un trozo distinto), gancho arriba,
     subtítulos y la voz con música propia debajo. En versus, pantalla partida con rótulos, rondas y ganador."""
@@ -851,14 +915,15 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
             juegos = {}
         ultimos = {}
 
-        def inicio(i, d):                       # un trozo distinto de la toma en cada plano
+        oscuros = {}
+
+        def inicio(i, d):                       # un trozo distinto de la toma en cada plano, nunca uno a oscuras
             hueco = max(0.0, largos[i] - d - 0.1)
             if hueco < 0.5:
                 return 0.0
-            for _ in range(6):
-                x = round(azar.uniform(0, hueco), 2)
-                if all(abs(x - y) > min(2.0, hueco / 3) for y in ultimos.get(i, [])):
-                    break
+            if i not in oscuros:
+                oscuros[i] = tramos_oscuros(rutas[i])
+            x = elegir_inicio(hueco, d, oscuros[i], ultimos.get(i, []), azar)
             ultimos.setdefault(i, []).append(x)
             return x
         planos = []
