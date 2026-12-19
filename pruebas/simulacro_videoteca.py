@@ -471,6 +471,16 @@ comprobar(any("no habla de nada que se vea" in f for f in videoteca._fallos(
     dict(suelto, narracion="Así se hace un atraco"), {"tipo": "gta"}, False, solo6)),
     "y el Escritor tiene que cambiarla antes de dar el guion por bueno")
 
+# 6b. La voz no lee notas de montaje («se ve la ciudad de GTA 5», 19 dic) y no rompe frases normales
+comprobar(videoteca.limpiar_voz("Se ve la ciudad de GTA 5. aquí vemos el mar") == "La ciudad de GTA 5. El mar",
+          "«se ve…» / «aquí vemos…» al empezar una frase se quitan")
+comprobar(videoteca.limpiar_voz("GTA 6 se ve mucho mejor. Vemos que salpica") == "GTA 6 se ve mucho mejor. Vemos que salpica",
+          "«se ve mejor» y «vemos que» se quedan (son frases de verdad)")
+comprobar(any("nota de montaje" in f for f in videoteca._fallos(
+    dict(suelto, narracion="x", escenas=[dict(e) for e in suelto["escenas"][:3]]
+         + [{"texto": "Conducción rápida en este coche", "toma": "V6-coche"}]), {"tipo": "gta"}, False, solo6)),
+    "«en este coche» hace que el Escritor repita el guion")
+
 # 7. La toma sucia que ve el juez (interfaz de otra app, webcam) no vuelve al siguiente vídeo (16 dic)
 gta = privado.canal("gta")
 antes = {t["id"] for t in videoteca.disponibles(gta)}
