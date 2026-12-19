@@ -88,14 +88,16 @@ FORMATO_VERSUS = """- Es un GTA 5 contra GTA 6 en pantalla partida: arriba GTA 5
 - Escena 1: el gancho (sin «gana»), con una pareja de tomas que ya enseña lo que se compara.
 - Después, 3 RONDAS de 2 escenas cada una. Cada ronda compara UN detalle concreto que tengan los dos juegos ({parejas}),
   con una toma de GTA 5 y otra de GTA 6 de ese mismo detalle, y que a simple vista se vean distintas. La primera escena
-  de la ronda dice qué se ve; la segunda dice quién gana y lleva «gana»: "gta5", "gta6" o "empate". Solo la escena que
-  cierra la ronda lleva «gana».
+  de la ronda presenta lo que se compara hablándole al espectador («Ojo al agua: en GTA seis hasta salpica»), NUNCA como
+  una nota de montaje («se ve la ciudad de GTA 5», «conducción rápida en este coche»): la voz lo lee todo en voz alta.
+  La segunda dice quién gana y lleva «gana»: "gta5", "gta6" o "empate". Solo la escena que cierra la ronda lleva «gana».
 - Sé justo: no puede ganar siempre el mismo si las tomas no lo enseñan. Si GTA 5 gana en algo concreto, dilo (eso trae
   comentarios).
 - «rotulo»: el nombre de la ronda, de 1 a 3 palabras («RONDA 1: AGUA»), igual en las dos escenas de la ronda.
 - Última escena (sin «gana»): el veredicto con el marcador que sale de tus rondas («GTA seis gana dos a uno») y una
   pregunta corta para comentar («¿Qué ronda le darías a GTA cinco?»)."""
-ESCENA_VERSUS = ('{"texto": "las frases exactas de esta escena (10 palabras como mucho)", '
+ESCENA_VERSUS = ('{"texto": "las frases exactas que dice la voz en esta escena (10 palabras como mucho; sin notas: nada '
+                 'de «toma 1» ni «se ve…»)", '
                  '"gta5": "código de una toma de GTA 5", "gta6": "código de una toma de GTA 6", '
                  '"rotulo": "RONDA 1: AGUA", "gana": "gta6 (solo en la escena que cierra la ronda)"}')
 
@@ -410,10 +412,14 @@ def _fallos(g, canal, versus, lista=None):
             fallos.append("la primera escena (gancho) y la última (veredicto y pregunta) no llevan «gana»")
         if re.match(r"\s*en gta\b", _normal(escenas[0]["texto"])):
             fallos.append("la voz empieza por «En GTA…»: tiene que empezar por la cosa que se compara")
+    notas = [n + 1 for n, e in enumerate(escenas) if _NOTA_MONTAJE.search(e["texto"])]
+    if notas:
+        fallos.append(f"las escenas {notas} describen la toma como una nota de montaje («en esta imagen», «en este "
+                      "coche»): la voz lo lee en alto; háblale al espectador de lo que pasa")
     sueltas = _sin_imagen(g, lista or [], versus)
     if sueltas and (1 in sueltas or len(sueltas) > max(1, (len(escenas) - 1) // 3)):
         fallos.append(f"en las escenas {sueltas} la voz no habla de nada que se vea en su toma: cambia la toma por una "
-                      "que lo enseñe (mira lo que se ve en el catálogo) o di lo que se ve en ella")
+                      "que lo enseñe (mira lo que se ve en el catálogo) o habla de lo que pasa en ella")
     return fallos
 
 
@@ -443,7 +449,15 @@ _NOTAS = [re.compile(x, re.I) for x in (
     r"\b[A-Z]-\d{2,}\b",                                                   # códigos de toma («A-033»)
     r"^\s*(?:escena|plano|parte)\s+(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s*[:.\-–]\s*",
     r"^\s*(?:\d+|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s*[:.)\-–]\s+",  # «tres: aquí se ve»
+    # 19 dic: en versus la voz leía descripciones de la toma («se ve la ciudad de GTA 5») y los jueces lo daban como
+    # «leer las acotaciones del guion» (nota 42). Al empezar una frase, «se ve / aquí vemos / arriba se ve» sobra.
+    r"(?:^|(?<=[.!?] ))\s*(?:(?:aquí|ahí|arriba|abajo|en pantalla)\s*,?\s*)?(?:se\s+ven?|vemos)\s+(?!que\b)(?:aquí\s+|ahora\s+)?",
 )]
+
+
+# Lo que suena a nota de montaje aunque no se pueda quitar sin romper la frase: el Escritor la repite.
+_NOTA_MONTAJE = re.compile(r"\b(?:en|con) (?:esta|este|la|el) (?:imagen|toma|plano|clip|escena|coche|parte de (?:arriba|abajo))\b"
+                           r"|\b(?:aquí|arriba|abajo),? (?:se ven?|vemos)\b", re.I)
 
 
 def limpiar_voz(texto):
@@ -452,6 +466,7 @@ def limpiar_voz(texto):
     for patron in _NOTAS:
         t = patron.sub(" ", t)
     t = re.sub(r"\s+([,.;:!?])", r"\1", re.sub(r"\s+", " ", t)).strip(" ,;:-–")
+    t = re.sub(r"([.!?] )([a-záéíóúñ])", lambda m: m.group(1) + m.group(2).upper(), t)
     return t[:1].upper() + t[1:] if t else t
 
 

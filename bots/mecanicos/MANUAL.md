@@ -163,6 +163,10 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   Locutor leía `narracion` tal cual la escribía la IA, que no siempre era la suma de los textos de las escenas (y
   entonces cada plano salía con la frase de otro). Arreglo: `videoteca._arreglar` limpia cada escena con
   `limpiar_voz` y la narración es justo la suma de las escenas.
+- En versus la voz seguía «leyendo acotaciones» (19 dic, nota 42): describía la toma («se ve la ciudad de GTA 5»,
+  «conducción rápida en este coche»). Causa: la plantilla del Escritor pedía que la primera escena de cada ronda «dice
+  qué se ve». Arreglo: la plantilla pide hablarle al espectador, `limpiar_voz` quita «se ve / aquí vemos…» al empezar una
+  frase y `_fallos` hace repetir el guion si queda «en este coche», «en esta imagen», «arriba se ve»…
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
