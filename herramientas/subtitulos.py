@@ -35,6 +35,18 @@ def cargar(ruta, desde=None, hasta=None):
     return out
 
 
+# Palabras que no pueden cerrar un subtítulo: se quedan colgando («FACTURANDO UNO EN», «ESTADOS UNIDOS EL»). Los
+# jueces lo llamaban «texto fragmentado» y bajaban la retención (20 dic). Pasan al subtítulo siguiente.
+ENLACES = {"a", "al", "ante", "con", "contra", "de", "del", "desde", "en", "entre", "hacia", "hasta", "para", "por",
+           "sin", "sobre", "tras", "el", "la", "los", "las", "lo", "un", "una", "unos", "unas", "y", "e", "o", "u", "ni",
+           "que", "si", "mi", "mis", "tu", "tus", "su", "sus", "se", "te", "me", "le", "les", "nos", "no", "muy", "más",
+           "cuando", "como", "donde", "pero", "porque", "este", "esta", "ese", "esa", "cada", "otro", "otra"}
+
+
+def _enlace(w):
+    return w["t"].lower().strip("¡¿\"'«»()") in ENLACES
+
+
 def frases(palabras, maximo):
     grupo = []
     for n, w in enumerate(palabras):
@@ -42,11 +54,20 @@ def frases(palabras, maximo):
         sig = palabras[n + 1] if n + 1 < len(palabras) else None
         # un número va con la palabra de antes («GTA 6», «capítulo 3»), aunque la frase se pase de largo
         numero_detras = sig is not None and sig["t"].strip(".,!?").isdigit() and sig["i"] - w["f"] < 0.35
-        corte = (len(grupo) >= maximo and not numero_detras) or w["t"].endswith(FIN_FRASE) \
-            or (sig is not None and sig["i"] - w["f"] > 0.35)
-        if corte or sig is None:
+        pausa = sig is not None and sig["i"] - w["f"] > 0.35
+        if sig is None or w["t"].endswith(FIN_FRASE) or pausa:
             yield grupo
             grupo = []
+        elif len(grupo) >= maximo and not numero_detras:
+            colgando = 0                        # las palabras de enlace del final pasan al subtítulo siguiente
+            while colgando < len(grupo) - 1 and _enlace(grupo[-1 - colgando]):
+                colgando += 1
+            if colgando:
+                grupo, resto = grupo[:-colgando], grupo[-colgando:]
+            else:
+                resto = []
+            yield grupo
+            grupo = resto
 
 
 def tiempo(s):

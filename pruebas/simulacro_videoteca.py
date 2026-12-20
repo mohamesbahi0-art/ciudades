@@ -481,6 +481,32 @@ comprobar(any("nota de montaje" in f for f in videoteca._fallos(
          + [{"texto": "Conducción rápida en este coche", "toma": "V6-coche"}]), {"tipo": "gta"}, False, solo6)),
     "«en este coche» hace que el Escritor repita el guion")
 
+# 6c. La voz y el marcador dicen el mismo ganador (20 dic) y los subtítulos no acaban en «en», «el»…
+esc = [{"texto": "¿Agua, coches o policía?"}, {"texto": "Ronda uno, el agua.", "gana": None},
+       {"texto": "Las olas de GTA seis salen planas. Gana GTA cinco.", "gana": "gta6"},
+       {"texto": "Ronda dos, los coches."}, {"texto": "Punto para GTA VI.", "gana": "gta6"},
+       {"texto": "Ronda tres, la policía."}, {"texto": "GTA 5 arrasa.", "gana": "gta5"},
+       {"texto": "GTA seis gana dos a uno. ¿Con cuál te quedas?"}]
+esc[1].pop("gana")
+cambios = videoteca.cuadrar_veredicto(esc)
+comprobar(esc[2]["gana"] == "gta5" and videoteca.veredicto(esc) == "GTA 5 GANA 2-1" and len(cambios) == 2
+          and esc[-1]["texto"] == "GTA cinco gana dos a uno. ¿Con cuál te quedas?",
+          f"«gana» sigue a la voz y el veredicto final se rehace con el marcador ({esc[-1]['texto']})")
+comprobar(videoteca.ganador_dicho("¿Dónde gana GTA 5?") is None and videoteca.cuadrar_veredicto(esc) == [],
+          "las preguntas no cuentan como veredicto y un guion que ya casa no se toca")
+esc[4]["gana"] = "empate"
+esc[4]["texto"] = "Aquí, empate."
+esc[6].update(gana="gta6", texto="GTA seis arrasa.")
+comprobar(any("empate" in f for f in videoteca._fallos(dict(narracion=" ".join(e["texto"] for e in esc), texto_pantalla="AGUA Y COCHES",
+                                                              escenas=esc), {"tipo": "versus"}, True, [])),
+          "un versus que acaba en empate vuelve al Escritor")
+import subtitulos as _subs  # noqa: E402
+_ws = [{"t": t, "i": n * 0.3, "f": n * 0.3 + 0.25} for n, t in
+       enumerate("GTA seis sigue facturando uno en Estados Unidos el primer mes".split())]
+_grupos = [" ".join(w["t"] for w in g) for g in _subs.frases(_ws, 3)]
+comprobar(not any(g.split()[-1].lower() in _subs.ENLACES for g in _grupos) and sum(len(g.split()) for g in _grupos) == len(_ws),
+          f"ningún subtítulo acaba colgando en «en» o «el» ({_grupos})")
+
 # 7. La toma sucia que ve el juez (interfaz de otra app, webcam) no vuelve al siguiente vídeo (16 dic)
 gta = privado.canal("gta")
 antes = {t["id"] for t in videoteca.disponibles(gta)}

@@ -386,6 +386,73 @@ def veredicto(escenas):
     return f"EMPATE {a}-{b}" if a == b else f"{JUEGOS['gta5' if a > b else 'gta6']} GANA {max(a, b)}-{min(a, b)}"
 
 
+# ---------- que la voz diga el mismo ganador que el marcador ----------
+# 19-20 dic: 3 de cada 10 versus suspendían porque la voz y el rótulo no casaban («la narración afirma que gana GTA 6,
+# pero el marcador y el texto final dan la victoria a GTA 5»; «menciona un empate y un 2-1 casi a la vez»). El marcador
+# y el veredicto escrito los saca el Montador de «gana»; la voz la escribe la IA. Ahora manda lo que dice la voz en cada
+# ronda (si nombra un solo ganador, «gana» se pone igual) y la frase del veredicto final se rehace con el marcador.
+_NUMEROS = {"cero": "0", "uno": "1", "una": "1", "dos": "2", "tres": "3", "cinco": "5", "seis": "6"}
+_NOMBRE_VOZ = {"gta5": "GTA cinco", "gta6": "GTA seis"}
+_CIFRA_VOZ = ["cero", "uno", "dos", "tres"]
+_GANA_DESPUES = re.compile(r"\bgta\s*([56])\s*(?:te\s+)?(?:gana|se\s+(?:la\s+|lo\s+)?lleva|vence|arrasa|domina|triunfa)\b")
+_GANA_ANTES = re.compile(r"\b(?:gana|ganador(?:a)?:?|punto\s+para|victoria\s+(?:para|de)|se\s+la\s+lleva|vence)\s+"
+                         r"(?:el\s+|la\s+)?gta\s*([56])\b")
+_RESULTADO = re.compile(r"\b([0-3])\s*(?:a|-)\s*([0-3])\b")
+
+
+def _frases(texto):
+    return [f.strip() for f in re.findall(r"[^.!?¡¿]*[.!?]+|[¿¡][^?!]*[?!]+|[^.!?¡¿]+$", str(texto or "")) if f.strip()]
+
+
+def _cifras(texto):
+    t = _normal(texto)
+    t = re.sub(r"\bgta\s*vi\b", "gta 6", re.sub(r"\bgta\s*v\b", "gta 5", t))
+    return re.sub(r"\b(" + "|".join(_NUMEROS) + r")\b", lambda m: _NUMEROS[m.group(1)], t)
+
+
+def ganador_dicho(texto):
+    """Quién dice la voz que gana («gta5», «gta6» o «empate»), sin contar las preguntas; None si no lo dice claro."""
+    dichos = set()
+    for frase in _frases(texto):
+        if "?" in frase:
+            continue
+        t = _cifras(frase)
+        if re.search(r"\bempat", t):
+            dichos.add("empate")
+        dichos |= {f"gta{m}" for m in _GANA_DESPUES.findall(t) + _GANA_ANTES.findall(t)}
+    return dichos.pop() if len(dichos) == 1 else None
+
+
+def _resultado_dicho(texto):
+    for frase in _frases(texto):
+        if "?" not in frase and (m := _RESULTADO.search(_cifras(frase))):
+            return tuple(sorted((int(m.group(1)), int(m.group(2))), reverse=True))
+    return None
+
+
+def cuadrar_veredicto(escenas):
+    """Pone «gana» igual que dice la voz en cada ronda y rehace la frase del veredicto final si no casa con el marcador.
+    Devuelve lo que ha cambiado (para el registro)."""
+    cambios = []
+    for n, e in enumerate(escenas):
+        if e.get("gana") and (dicho := ganador_dicho(e["texto"])) and dicho != e["gana"]:
+            cambios.append(f"ronda de la escena {n + 1}: «gana» {e['gana']} → {dicho} (lo dice la voz)")
+            e["gana"] = dicho
+    if not escenas or escenas[-1].get("gana") or not any(e.get("gana") for e in escenas):
+        return cambios
+    a, b = marcador(escenas)[-1]
+    quien = "empate" if a == b else ("gta5" if a > b else "gta6")
+    final = escenas[-1]
+    dicho, cifra = ganador_dicho(final["texto"]), _resultado_dicho(final["texto"])
+    if (dicho and dicho != quien) or (cifra and cifra != (max(a, b), min(a, b))):
+        buena = (f"Empate a {_CIFRA_VOZ[a]}." if quien == "empate"
+                 else f"{_NOMBRE_VOZ[quien]} gana {_CIFRA_VOZ[max(a, b)]} a {_CIFRA_VOZ[min(a, b)]}.")
+        preguntas = [f for f in _frases(final["texto"]) if "?" in f]
+        cambios.append(f"veredicto final: «{final['texto']}» → «{' '.join([buena] + preguntas)}»")
+        final["texto"] = " ".join([buena] + preguntas)
+    return cambios
+
+
 def _medidas(canal, versus):
     from bots.central import escritor
     return dict(VERSUS) if versus and not canal.get("segundos") else escritor.medidas(canal)
@@ -410,6 +477,10 @@ def _fallos(g, canal, versus, lista=None):
             fallos.append(f"hay {len(rondas)} rondas con «gana» y tienen que ser 3")
         if rondas and (rondas[0] == 0 or rondas[-1] == len(escenas) - 1):
             fallos.append("la primera escena (gancho) y la última (veredicto y pregunta) no llevan «gana»")
+        a, b = marcador(escenas)[-1]
+        if len(rondas) == 3 and a == b:
+            fallos.append(f"el marcador acaba en empate {a}-{b} y a los jueces un final sin ganador les parece plano: "
+                          "que una ronda la gane alguien")
         if re.match(r"\s*en gta\b", _normal(escenas[0]["texto"])):
             fallos.append("la voz empieza por «En GTA…»: tiene que empezar por la cosa que se compara")
     notas = [n + 1 for n, e in enumerate(escenas) if _NOTA_MONTAJE.search(e["texto"])]
@@ -495,6 +566,9 @@ def _arreglar(g, lista, versus):
         if versus and e.get("gana") not in ("gta5", "gta6", "empate"):
             e.pop("gana", None)
     g["escenas"] = escenas
+    if versus and (cambios := cuadrar_veredicto(escenas)):
+        g["narracion"] = " ".join(e["texto"] for e in escenas)
+        g["cuadrado"] = cambios
     g["tomas_usadas"] = sorted(set(usadas))
     return g
 
