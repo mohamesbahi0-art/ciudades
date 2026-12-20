@@ -167,6 +167,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   «conducción rápida en este coche»). Causa: la plantilla del Escritor pedía que la primera escena de cada ronda «dice
   qué se ve». Arreglo: la plantilla pide hablarle al espectador, `limpiar_voz` quita «se ve / aquí vemos…» al empezar una
   frase y `_fallos` hace repetir el guion si queda «en este coche», «en esta imagen», «arriba se ve»…
+- En versus la voz y el marcador decían ganadores distintos (19-20 dic, 3 de cada 10 versus suspendidos: «la narración
+  dice que gana GTA 6 y el marcador da 2-1 a GTA 5», «empate y 2-1 a la vez»). Causa: el marcador y el veredicto escrito
+  salen de «gana» y la voz la escribe la IA, sin comprobar que casan. Arreglo: `videoteca.cuadrar_veredicto` (en
+  `_arreglar`) pone «gana» igual que dice la voz de cada ronda y rehace la frase del veredicto final con el marcador
+  («GTA seis gana dos a uno.», deja la pregunta); `_fallos` hace repetir el guion si acaba en empate (final «plano»).
+- Subtítulos «fragmentados» (20 dic: «FACTURANDO UNO EN», «ESTADOS UNIDOS EL»): se cortaban cada 3 palabras aunque la
+  última fuese «en», «el», «de»… Arreglo: `subtitulos.frases` pasa esas palabras de enlace (`ENLACES`) al subtítulo
+  siguiente. Vale para todos los canales.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
