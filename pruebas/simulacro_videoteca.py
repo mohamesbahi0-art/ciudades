@@ -500,6 +500,16 @@ esc[6].update(gana="gta6", texto="GTA seis arrasa.")
 comprobar(any("empate" in f for f in videoteca._fallos(dict(narracion=" ".join(e["texto"] for e in esc), texto_pantalla="AGUA Y COCHES",
                                                               escenas=esc), {"tipo": "versus"}, True, [])),
           "un versus que acaba en empate vuelve al Escritor")
+_esc = [{"texto": "¿Quién atraca mejor?"}, {"texto": "GTA 6 gana.", "gana": "gta6"}, {"texto": "Gana GTA 5.", "gana": "gta5"},
+        {"texto": "Y GTA 6 se pone dos a cero. Tienes de una a tres estrellas."}, {"texto": "GTA 6 gana.", "gana": "gta6"},
+        {"texto": "GTA seis gana dos a uno. ¿Y tú?"}]
+videoteca.cuadrar_veredicto(_esc)
+comprobar(_esc[3]["texto"] == "Y GTA 6 se pone uno a uno. Tienes de una a tres estrellas.",
+          f"un resultado dicho a mitad de vídeo se cambia por el del marcador ({_esc[3]['texto']})")
+from bots.central import montador as _mont  # noqa: E402
+_g = _mont._gancho("3 vehículos no convencionales junto al mar", lineas_max=2).split("\n")
+comprobar(len(_g) == 2 and _g[-1].split()[-1] not in ("JUNTO", "AL", "DE") and _mont.recortar("RONDA 3: LOS COCHES DE LA POLICÍA", 28)
+          == "RONDA 3: LOS COCHES", f"el texto en pantalla se corta por palabras enteras y sin nada colgando ({_g})")
 import subtitulos as _subs  # noqa: E402
 _ws = [{"t": t, "i": n * 0.3, "f": n * 0.3 + 0.25} for n, t in
        enumerate("GTA seis sigue facturando uno en Estados Unidos el primer mes".split())]

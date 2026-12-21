@@ -77,17 +77,50 @@ PRIMER_CORTE = 1.2        # segundos del primer plano
 PLANO_MAXIMO = 2.4        # segundos que dura un plano como mucho
 
 
-def _gancho(texto, ancho_max=15):
+# 21 dic: el gancho de los vídeos con tomas se cortaba a 2 líneas y los rótulos a 28 letras, y salían frases rotas en
+# pantalla («NO CONVENCIONALES JUNTO»); los jueces lo castigan como «texto incompleto». Ahora se corta por palabras
+# enteras y nunca acaba en «de», «el», «junto»… (lo que necesita algo detrás).
+COLGANTES = subtitulos.ENLACES | {"junto", "cerca", "dentro", "fuera", "antes", "después", "despues", "encima", "debajo",
+                                  "delante", "detrás", "detras", "frente", "vs", "contra", "versus", "o", "mejor", "peor"}
+
+
+def sin_colgar(palabras):
+    """Quita del final las palabras que dejan la frase a medias («… JUNTO», «… DE LA»)."""
+    palabras = list(palabras)
+    while len(palabras) > 1 and palabras[-1].lower().strip("¡!¿?\"'«»():,.;") in COLGANTES:
+        palabras.pop()
+    return palabras
+
+
+def recortar(texto, letras):
+    """El texto en `letras` caracteres como mucho, cortado por una palabra entera y sin nada colgando."""
+    texto = " ".join(str(texto or "").split())
+    if len(texto) <= letras:
+        return texto
+    palabras = []
+    for p in texto.split():
+        if len(" ".join(palabras + [p])) > letras:
+            break
+        palabras.append(p)
+    return " ".join(sin_colgar(palabras)) or texto[:letras]
+
+
+def _gancho(texto, ancho_max=15, lineas_max=None):
     # sin emojis ni símbolos raros: la letra del rótulo no los tiene y salían como un recuadro roto
     texto = "".join(c for c in str(texto) if ord(c) < 0x2190 and c not in "#").strip() or str(texto)
-    lineas, actual = [], ""
-    for p in texto.upper().split():
-        if actual and len(actual) + 1 + len(p) > ancho_max:
-            lineas.append(actual)
-            actual = p
-        else:
-            actual = f"{actual} {p}".strip()
-    return "\n".join(lineas + [actual])
+    palabras = texto.upper().split()
+    while True:
+        lineas, actual = [], ""
+        for p in palabras:
+            if actual and len(actual) + 1 + len(p) > ancho_max:
+                lineas.append(actual)
+                actual = p
+            else:
+                actual = f"{actual} {p}".strip()
+        lineas.append(actual)
+        if not lineas_max or len(lineas) <= lineas_max or len(palabras) <= 1:
+            return "\n".join(lineas[:lineas_max] if lineas_max else lineas)
+        palabras = sin_colgar(palabras[:-1])          # no cabe: fuera la última palabra entera, nunca media frase
 
 
 def _repite_voz(rotulo, palabras_voz, segundos=2.5):
