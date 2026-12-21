@@ -397,7 +397,7 @@ _CIFRA_VOZ = ["cero", "uno", "dos", "tres"]
 _GANA_DESPUES = re.compile(r"\bgta\s*([56])\s*(?:te\s+)?(?:gana|se\s+(?:la\s+|lo\s+)?lleva|vence|arrasa|domina|triunfa)\b")
 _GANA_ANTES = re.compile(r"\b(?:gana|ganador(?:a)?:?|punto\s+para|victoria\s+(?:para|de)|se\s+la\s+lleva|vence)\s+"
                          r"(?:el\s+|la\s+)?gta\s*([56])\b")
-_RESULTADO = re.compile(r"\b([0-3])\s*(?:a|-)\s*([0-3])\b")
+_RESULTADO = re.compile(r"(?<!\bde )\b([0-3])\s*(?:a|-)\s*([0-3])\b")
 
 
 def _frases(texto):
@@ -430,6 +430,24 @@ def _resultado_dicho(texto):
     return None
 
 
+# 21 dic: seguía saliendo «la voz dice dos a cero y el marcador 1-2»: el resultado lo decía la voz a mitad de vídeo
+# («GTA 6 se pone dos a cero»), en una escena que no es la final. Ahora cualquier resultado que diga la voz se cambia
+# por el del marcador en ese momento.
+_RESULTADO_VOZ = re.compile(r"(?<!\bde )\b(cero|uno|una|dos|tres|[0-3])(\s*(?:a|-)\s*)(cero|uno|una|dos|tres|[0-3])\b", re.I)
+
+
+def _cuadrar_cifras(texto, cuenta):
+    """La voz con el resultado (si lo dice, fuera de las preguntas) igual que el marcador `cuenta` = (GTA 5, GTA 6)."""
+    alto, bajo = max(cuenta), min(cuenta)
+    partes = []
+    for frase in _frases(texto):
+        if "?" not in frase:
+            frase = _RESULTADO_VOZ.sub(lambda m: (f"{_CIFRA_VOZ[alto]} a {_CIFRA_VOZ[bajo]}" if not m.group(1).isdigit()
+                                                  else f"{alto}-{bajo}"), frase)
+        partes.append(frase)
+    return " ".join(partes)
+
+
 def cuadrar_veredicto(escenas):
     """Pone «gana» igual que dice la voz en cada ronda y rehace la frase del veredicto final si no casa con el marcador.
     Devuelve lo que ha cambiado (para el registro)."""
@@ -438,6 +456,12 @@ def cuadrar_veredicto(escenas):
         if e.get("gana") and (dicho := ganador_dicho(e["texto"])) and dicho != e["gana"]:
             cambios.append(f"ronda de la escena {n + 1}: «gana» {e['gana']} → {dicho} (lo dice la voz)")
             e["gana"] = dicho
+    if any(e.get("gana") for e in escenas):
+        for n, (e, cuenta) in enumerate(zip(escenas[:-1], marcador(escenas))):
+            if (cifra := _resultado_dicho(e["texto"])) and cifra != (max(cuenta), min(cuenta)):
+                nuevo = _cuadrar_cifras(e["texto"], cuenta)
+                cambios.append(f"resultado de la escena {n + 1}: «{e['texto']}» → «{nuevo}» (lo dice el marcador)")
+                e["texto"] = nuevo
     if not escenas or escenas[-1].get("gana") or not any(e.get("gana") for e in escenas):
         return cambios
     a, b = marcador(escenas)[-1]
@@ -633,7 +657,8 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
             ultimo = f"\n\nEl intento anterior no valía ({e}). Corrígelo y devuelve el JSON entero."
     else:
         raise gemini.SinIA("el guion con tomas no ha salido con la forma pedida")
-    g["texto_pantalla"] = " ".join(str(g.get("texto_pantalla") or "").split()[:4 if versus else 5])
+    from bots.central import montador
+    g["texto_pantalla"] = " ".join(montador.sin_colgar(str(g.get("texto_pantalla") or "").split()[:4 if versus else 5]))
     g["titulo"] = str(g["titulo"]).strip()[:100]
     if "#shorts" not in g["titulo"].lower():
         g["titulo"] = f"{g['titulo'][:90]} #shorts"
@@ -840,10 +865,11 @@ def _texto(carpeta, nombre, texto):
 
 
 def _rotulo(carpeta, k, texto, y, color="0xFFD43B"):
+    from bots.central import montador
     if not texto:
         return ""
     fuente = f":fontfile={clips.FUENTE}" if os.path.exists(clips.FUENTE) else ""
-    texto = str(texto).upper()[:28]
+    texto = montador.recortar(str(texto).upper(), 28)
     archivo = _texto(carpeta, f"rotulo{k}.txt", texto)
     tamano = min(74, int(1000 / (0.66 * max(1, len(texto)))))       # que quepa entero a lo ancho
     return (f",drawtext=textfile={archivo}{fuente}:fontsize={tamano}:fontcolor={color}:borderw=7:bordercolor=black"
@@ -1050,7 +1076,7 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
         filtro = "[0:v]ass=s.ass"
         # el gancho nombra la cosa desde el fotograma 0; en versus dura lo que la primera escena (después va el marcador)
         hasta = min(4.0 if versus else 2.6, max(1.5, durs[0]))     # nunca encima del rótulo de la escena siguiente
-        for n, linea in enumerate(montador._gancho(g.get("texto_pantalla") or g["titulo"]).split("\n")[:2]):
+        for n, linea in enumerate(montador._gancho(g.get("texto_pantalla") or g["titulo"], lineas_max=2).split("\n")):
             archivo = _texto(tmp, f"gancho{n}.txt", linea)
             filtro += (f",drawtext=textfile={archivo}{fuente}:fontsize=80:fontcolor=white:borderw=8:bordercolor=black"
                        f":x=(w-text_w)/2:y={40 + n * 96 if versus else 120 + n * 100}:enable='lt(t,{hasta:.2f})'")

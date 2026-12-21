@@ -175,6 +175,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
 - Subtítulos «fragmentados» (20 dic: «FACTURANDO UNO EN», «ESTADOS UNIDOS EL»): se cortaban cada 3 palabras aunque la
   última fuese «en», «el», «de»… Arreglo: `subtitulos.frases` pasa esas palabras de enlace (`ENLACES`) al subtítulo
   siguiente. Vale para todos los canales.
+- En versus la voz decía «dos a cero» y el marcador ponía 1-2 (20 dic, después del arreglo anterior). Causa: el
+  resultado lo decía la voz a mitad de vídeo, en una escena que no es la final, y eso no se comprobaba. Arreglo:
+  `cuadrar_veredicto` cambia cualquier resultado que diga la voz («dos a cero», «2-0», nunca «de una a tres») por el del
+  marcador en esa escena (`_cuadrar_cifras`).
+- Texto en pantalla cortado (20-21 dic: «NO CONVENCIONALES JUNTO», «texto incompleto»). Causa: el gancho de los vídeos
+  con tomas solo pintaba 2 líneas, `texto_pantalla` se cortaba a 4-5 palabras y los rótulos a 28 letras, a lo bruto.
+  Arreglo: `montador._gancho(..., lineas_max=2)` quita palabras enteras hasta que cabe, `montador.recortar` corta los
+  rótulos por palabras y `montador.sin_colgar` no deja al final «de», «el», «junto»…
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja
