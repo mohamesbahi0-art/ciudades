@@ -183,6 +183,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   con tomas solo pintaba 2 líneas, `texto_pantalla` se cortaba a 4-5 palabras y los rótulos a 28 letras, a lo bruto.
   Arreglo: `montador._gancho(..., lineas_max=2)` quita palabras enteras hasta que cabe, `montador.recortar` corta los
   rótulos por palabras y `montador.sin_colgar` no deja al final «de», «el», «junto»…
+- En versus la voz daba la victoria al juego que no era (21-22 dic, con los arreglos de antes ya puestos: «la narración
+  dice que gana GTA 5, pero el marcador da GTA 6»). Causa: el veredicto iba en la penúltima escena (la última era solo
+  la pregunta) y ahí solo se miraban las cifras, no quién gana; y a veces el ganador de la ronda lo decía una escena
+  suelta sin «gana». Arreglo: `cuadrar_veredicto` cuadra todas las escenas que van tras la última ronda y tiene en
+  cuenta al ganador dicho en una escena suelta de la ronda (`_ronda`).
+- Un versus con 89 suspendido por «marca de agua de otro creador (Weazel)» (22 dic). Weazel es la tele inventada del
+  propio GTA. Arreglo: el hecho está en `ia.ACTUALIDAD` (lo leen los jueces) y `pegas_de_toma` no le pone puntos a la
+  toma (`_DEL_JUEGO`). Si pasa con otra marca del juego, comprobar la toma y añadirla en los dos sitios.
 
 ## El Investigador de webs (`capturas.yml`, 7:21 y 19:21 UTC)
 Saca los datos públicos de una web sin API con reverse-api-engineer y un modelo GRATIS de OpenCode, dentro de una caja

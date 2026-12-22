@@ -31,6 +31,11 @@ ACTUALIDAD = [
      "hecho": ("GTA 6 (Grand Theft Auto VI) YA ha salido: se puso a la venta en noviembre de 2026, en consolas. Hay "
                "millones de jugadores, partidas, récords, fallos, baneos, parches y noticias reales de jugadores. Que un vídeo hable de cosas que pasan al jugarlo NO es un bulo por eso; "
                "juzga si el dato concreto es creíble y está bien contado.")},
+    # 22 dic: un versus con un 89 suspendió por «una marca de agua de otro creador (Weazel)»: es la tele del juego
+    {"si": ["gta 5", "gta v", "gta5", "gta 6", "gta6", "grand theft auto"],
+     "hecho": ("«WEAZEL» (Weazel News) es una cadena de televisión inventada que sale dentro de los juegos de GTA: si se "
+               "ve su rótulo en la imagen, es parte del juego, NO la marca de agua de otro creador ni un fallo. Los "
+               "nombres, webs o logos de creadores o de apps de verdad sí son fallo.")},
 ]
 
 

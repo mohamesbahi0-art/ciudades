@@ -506,6 +506,16 @@ _esc = [{"texto": "¿Quién atraca mejor?"}, {"texto": "GTA 6 gana.", "gana": "g
 videoteca.cuadrar_veredicto(_esc)
 comprobar(_esc[3]["texto"] == "Y GTA 6 se pone uno a uno. Tienes de una a tres estrellas.",
           f"un resultado dicho a mitad de vídeo se cambia por el del marcador ({_esc[3]['texto']})")
+_esc = [{"texto": "¡Solo el once por ciento acabó GTA seis!", "rotulo": ""},
+        {"texto": "Muchos completaron GTA cinco.", "rotulo": "RONDA 1: JUGADORES", "gana": "gta5"},
+        {"texto": "Pocos terminan GTA seis.", "rotulo": "RONDA 2: HISTORIA", "gana": "gta6"},
+        {"texto": "Va el reto.", "rotulo": "RONDA 3: RETO", "gana": "gta6"},
+        {"texto": "¡Gana GTA cinco!", "rotulo": "RONDA 3: RETO"},
+        {"texto": "GTA seis gana dos a uno.", "rotulo": ""}, {"texto": "¿GTA cinco o seis?", "rotulo": ""}]
+videoteca.cuadrar_veredicto(_esc)
+comprobar(_esc[3]["gana"] == "gta5" and _esc[4]["texto"] == "¡Gana GTA cinco!" and _esc[5]["texto"] == "GTA cinco gana dos a uno."
+          and _esc[6]["texto"] == "¿GTA cinco o seis?" and videoteca.cuadrar_veredicto(_esc) == [],
+          f"el veredicto se cuadra también en la penúltima escena, y el ganador dicho en una suelta cuenta ({_esc[5]['texto']})")
 from bots.central import montador as _mont  # noqa: E402
 _g = _mont._gancho("3 vehículos no convencionales junto al mar", lineas_max=2).split("\n")
 comprobar(len(_g) == 2 and _g[-1].split()[-1] not in ("JUNTO", "AL", "DE") and _mont.recortar("RONDA 3: LOS COCHES DE LA POLICÍA", 28)
@@ -547,6 +557,12 @@ comprobar(videoteca.pegas_de_toma(["webcam en el clip de GTA 5, fotograma 1"], [
 comprobar(videoteca.negras_de_toma([{"desde": 3.2, "hasta": 4.5}, {"desde": 9, "hasta": 9.3}],
                                    json.load(open(os.path.join(d, "v.mp4.linea.json")))) == {"V-3"},
           "la pantalla negra larga apunta a la toma que se veía (un fundido corto no)")
+comprobar(videoteca.pegas_de_toma(["Marca de agua de otro creador (Weazel) en el fotograma 1"], [{"segundo": 0.3}],
+                                  [{"desde": 0, "hasta": 1, "tomas": ["V-1"]}]) == {},
+          "la tele del juego (Weazel) no ensucia la toma")
+from bots.comun import ia as _ia  # noqa: E402
+comprobar("WEAZEL" in _ia._actualidad("título: GTA 5 vs GTA 6") and "WEAZEL" not in _ia._actualidad("un vídeo de mapas"),
+          "a los jueces de GTA se les cuenta que Weazel es del juego")
 previo = videoteca.vetadas()["V-3"]["puntos"]
 videoteca._perdonar(["V-3"])
 comprobar(videoteca.vetadas()["V-3"]["puntos"] == previo - 1, "un vídeo aprobado con esa toma le quita un punto")
