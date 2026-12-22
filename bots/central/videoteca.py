@@ -448,6 +448,14 @@ def _cuadrar_cifras(texto, cuenta):
     return " ".join(partes)
 
 
+def _ronda(e):
+    """El número de la ronda de una escena («RONDA 2: COCHES» → «2»); None si no es de una ronda."""
+    m = re.match(r"\s*ronda\s*(\d)", _cifras(e.get("rotulo")))
+    return m.group(1) if m else None
+
+
+# 22 dic: el veredicto iba en la penúltima escena («GTA seis gana dos a uno», con 2-1 para GTA 5) y en la última solo la
+# pregunta: se miraba solo la última y, en las demás, solo las cifras, no quién gana.
 def cuadrar_veredicto(escenas):
     """Pone «gana» igual que dice la voz en cada ronda y rehace la frase del veredicto final si no casa con el marcador.
     Devuelve lo que ha cambiado (para el registro)."""
@@ -456,24 +464,36 @@ def cuadrar_veredicto(escenas):
         if e.get("gana") and (dicho := ganador_dicho(e["texto"])) and dicho != e["gana"]:
             cambios.append(f"ronda de la escena {n + 1}: «gana» {e['gana']} → {dicho} (lo dice la voz)")
             e["gana"] = dicho
+    for n, e in enumerate(escenas):        # «¡Gana GTA seis!» en una escena suelta de la ronda, sin «gana»
+        ronda, dicho = _ronda(e), ganador_dicho(e["texto"])
+        if not ronda or e.get("gana") or not dicho or _resultado_dicho(e["texto"]):
+            continue
+        con_gana = [x for x in escenas if _ronda(x) == ronda and x.get("gana")]
+        if any(ganador_dicho(x["texto"]) for x in con_gana) or any(x["gana"] == dicho for x in con_gana):
+            continue
+        cambios.append(f"ronda de la escena {n + 1}: gana {dicho} (lo dice la voz en una escena suelta)")
+        (con_gana[-1] if con_gana else e)["gana"] = dicho
     if any(e.get("gana") for e in escenas):
         for n, (e, cuenta) in enumerate(zip(escenas[:-1], marcador(escenas))):
             if (cifra := _resultado_dicho(e["texto"])) and cifra != (max(cuenta), min(cuenta)):
                 nuevo = _cuadrar_cifras(e["texto"], cuenta)
                 cambios.append(f"resultado de la escena {n + 1}: «{e['texto']}» → «{nuevo}» (lo dice el marcador)")
                 e["texto"] = nuevo
-    if not escenas or escenas[-1].get("gana") or not any(e.get("gana") for e in escenas):
+    if not any(e.get("gana") for e in escenas):
         return cambios
     a, b = marcador(escenas)[-1]
     quien = "empate" if a == b else ("gta5" if a > b else "gta6")
-    final = escenas[-1]
-    dicho, cifra = ganador_dicho(final["texto"]), _resultado_dicho(final["texto"])
-    if (dicho and dicho != quien) or (cifra and cifra != (max(a, b), min(a, b))):
-        buena = (f"Empate a {_CIFRA_VOZ[a]}." if quien == "empate"
-                 else f"{_NOMBRE_VOZ[quien]} gana {_CIFRA_VOZ[max(a, b)]} a {_CIFRA_VOZ[min(a, b)]}.")
-        preguntas = [f for f in _frases(final["texto"]) if "?" in f]
-        cambios.append(f"veredicto final: «{final['texto']}» → «{' '.join([buena] + preguntas)}»")
-        final["texto"] = " ".join([buena] + preguntas)
+    ultima = max(n for n, e in enumerate(escenas) if e.get("gana"))
+    for n, e in enumerate(escenas[ultima + 1:], ultima + 1):     # el veredicto puede ir en la última o en la de antes
+        dicho, cifra = ganador_dicho(e["texto"]), _resultado_dicho(e["texto"])
+        if _ronda(e) and not cifra and n < len(escenas) - 1:
+            continue                                             # habla de su ronda, no del final
+        if (dicho and dicho != quien) or (cifra and cifra != (max(a, b), min(a, b))):
+            buena = (f"Empate a {_CIFRA_VOZ[a]}." if quien == "empate"
+                     else f"{_NOMBRE_VOZ[quien]} gana {_CIFRA_VOZ[max(a, b)]} a {_CIFRA_VOZ[min(a, b)]}.")
+            nuevo = " ".join([buena] + [f for f in _frases(e["texto"]) if "?" in f])
+            cambios.append(f"veredicto (escena {n + 1}): «{e['texto']}» → «{nuevo}»")
+            e["texto"] = nuevo
     return cambios
 
 
@@ -702,6 +722,11 @@ _SUCIO = re.compile(r"interfaz|\bui\b|icono|bot[oó]n|flecha|marca(s)? de agua|l
 _FOTOS = re.compile(r"fotogramas?\s+((?:\d+\s*(?:,|y|e|-)?\s*)+)", re.I)
 
 
+# Rótulos que son del propio juego (la cadena Weazel sale en las teles de GTA): no son la marca de nadie de fuera y la
+# toma no está sucia. Lo mismo se les cuenta a los jueces en bots/comun/ia.py (ACTUALIDAD).
+_DEL_JUEGO = re.compile(r"\bweazel\b", re.I)
+
+
 def vetadas():
     return (privado.leer(VETADAS, {}) or {}).get("tomas") or {}
 
@@ -733,7 +758,7 @@ def pegas_de_toma(fallos, fotos, linea):
     puntos = {}
     for fallo in fallos or []:
         fallo = str(fallo)
-        if not _SUCIO.search(fallo):
+        if not _SUCIO.search(fallo) or _DEL_JUEGO.search(fallo):
             continue
         juego = _juego_nombrado(fallo)
         numeros = [int(n) for m in _FOTOS.finditer(fallo) for n in re.findall(r"\d+", m.group(1))]
