@@ -228,5 +228,35 @@ comprobar("hambre: con un turno de verdad hace 2 h, todavía espera a Claude",
 fabrica.COLCHON["hambriento"] = 3
 comprobar("hambre: con vídeos para días, no", not fabrica.con_hambre("hambriento", {"hambre_dias": 1}, _ahora))
 
+# 8. El que va sobrado de vídeos deja los jueces al que no tiene ninguno
+_cfg = {"canales": {"lleno": {"horas": ["21:00"], "estudio": "animacion"}, "vacio": {"horas": ["13:00"], "estudio": "animacion"},
+                    "parado": {"horas": ["13:00"], "pausado": True}}, "barrios": {}}
+_revs = {"lleno": {"programados": [{"sale": "2026-12-28T20:00:00Z"}]}, "vacio": {}}
+for _k in ("LLENO", "VACIO"):
+    os.environ[f"YT_REFRESH_{_k}"] = "x"
+
+
+def _plan(terminado, revs=_revs, cfg=_cfg, **mas):
+    privado.guardar_estado("central/lleno.json", {"canal": "lleno", "ultimo_turno": {"terminado": terminado}})
+    plan_, esperan_ = fabrica.planear(dict(privado.ajustes(), **mas), cfg, revs, ahora=_ahora)
+    return [k for k, _ in plan_], esperan_
+
+
+p_, e_ = _plan("2026-12-10T01:00:00Z")
+comprobar("sobrado: con 18 días de vídeos y otro canal vacío, espera (y el vacío entra)",
+          p_ == ["vacio"] and "les deja los jueces" in e_.get("lleno", ""))
+p_, _ = _plan("2026-12-09T15:00:00Z")
+comprobar("sobrado: a las 12 h de su último turno hace uno, detrás del vacío", p_ == ["vacio", "lleno"])
+p_, _ = _plan("2026-12-10T01:00:00Z", dict(_revs, vacio={"programados": [{"sale": "2026-12-13T12:00:00Z"}]}))
+comprobar("sobrado: si ningún canal está vacío, trabaja como siempre", "lleno" in p_)
+p_, _ = _plan("2026-12-10T01:00:00Z", dict(_revs, lleno={"programados": [{"sale": "2026-12-17T20:00:00Z"}]}))
+comprobar("sobrado: con menos de 10 días de vídeos no se le frena", "lleno" in p_)
+p_, _ = _plan("2026-12-10T01:00:00Z", cfg={"canales": {k: v for k, v in _cfg["canales"].items() if k != "vacio"}, "barrios": {}})
+comprobar("sobrado: un canal en pausa no cuenta como vacío", p_ == ["lleno"])
+fabrica.COLCHON["hambriento"] = 3
+privado.guardar_estado("central/hambriento.json", {"canal": "hambriento", "turnos": [], "ultimo_turno": {}})
+comprobar("hambre: con 3 días de vídeos ya empieza a hacer más, sin esperar a quedarse a cero",
+          fabrica.con_hambre("hambriento", {"horas_hambre_sin_claude": 4}, _ahora))
+
 print("Simulacro de los arreglos: " + ("todo bien" if not FALLOS else f"{FALLOS} fallo(s)"))
 sys.exit(1 if FALLOS else 0)

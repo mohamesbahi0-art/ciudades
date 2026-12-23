@@ -162,6 +162,10 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
             esperan[clave] = motivo
         return bool(motivo)
 
+    comodo = float(ajustes.get("colchon_comodo_dias", 10))
+    cada_sobrado = float(ajustes.get("horas_si_va_sobrado", 12))
+    vacios = canales_vacios(cfg, revs, registro, cola, ahora)
+
     for clave, c in cfg.get("canales", {}).items():
         if (solo and clave not in solo) or not de_linea(linea, clave, c, cfg):
             continue
@@ -213,6 +217,21 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
                                   "la fábrica se centra en los canales que tienen menos")
                 continue
             SOLO_CONFIRMAR.add(clave)   # tiene vídeos ya hechos esperando juez: va solo a confirmarlos, no hace otro
+        # Los jueces buenos y el cerebro de pago son los mismos para todos: el que va sobrado de vídeos no se los come
+        # mientras otro canal no tiene ninguno (23 dic: 2 de cada 3 juicios eran de canales con 20 días de vídeos).
+        elif comodo and huecos.colchon(ocupadas, ahora) > comodo and vacios - {clave} and not (solo and clave in solo):
+            hace = horas_desde_turno(clave, ahora)
+            if hace is not None and hace < cada_sobrado:
+                try:
+                    from bots.juzgado import espera as sala_espera
+                    en_sala = sala_espera.cuantos(clave)
+                except Exception:
+                    en_sala = 0
+                if not (en_sala and hay_juez_de_primera()):
+                    esperan[clave] = (f"tiene vídeos para más de {int(comodo)} días y hay canales sin ninguno: les deja "
+                                      f"los jueces y hace un turno cada {cada_sobrado:g} horas")
+                    continue
+                SOLO_CONFIRMAR.add(clave)
         if insiste(clave):
             dias = huecos.colchon(ocupadas, ahora)
             COLCHON[clave] = dias
@@ -248,6 +267,29 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
     return [(clave, hora) for *_, clave, hora in candidatos], esperan
 
 
+def canales_vacios(cfg, revs, registro, cola, ahora=None):
+    """Los canales encendidos que hacen vídeos solos y tienen menos de un día de vídeos por delante."""
+    ahora = ahora or dt.datetime.now(dt.timezone.utc)
+    vacios = set()
+    for clave, c in (cfg.get("canales") or {}).items():
+        if c.get("pausado") or c.get("tipo") in SOLO_CON_CLIP or clave in SOLO_CON_CLIP or c.get("solo_con_clip") \
+                or not os.environ.get(f"YT_REFRESH_{clave.upper()}"):
+            continue
+        if huecos.colchon(huecos.ocupados(revs.get(clave), registro, cola, clave), ahora) < 1:
+            vacios.add(clave)
+    return vacios
+
+
+def horas_desde_turno(clave, ahora=None):
+    """Horas desde que acabó el último turno del canal (None si no se sabe)."""
+    ahora = ahora or dt.datetime.now(dt.timezone.utc)
+    ultimo = (privado.leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {}).get("ultimo_turno") or {}
+    try:
+        return (ahora - huecos.fecha(ultimo.get("terminado"))).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return None
+
+
 def horas_sin_video(clave, revision, registro, ahora=None):
     """Cuántas horas lleva el canal sin que salga un vídeo suyo (lo último publicado en YouTube o subido por la
     fábrica que ya ha salido). Sin ninguno, una semana larga: va delante."""
@@ -272,11 +314,11 @@ ESPERA_CLAUDE = "SinIA: esta cuenta solo escribe con Claude"
 
 
 def con_hambre(clave, ajustes, ahora=None):
-    """¿Este canal de YouTube se ha quedado sin vídeos y lleva rato sin que el cerebro de pago le escriba? Entonces
+    """¿Este canal de YouTube se está quedando sin vídeos (menos de `hambre_dias`) y lleva rato sin que el cerebro de pago le escriba? Entonces
     no espera más: ese turno lo escribe la IA gratis (el Juzgado sigue pidiendo la misma nota mínima). Lo pidió el
     dueño el 9 dic: que los canales de YouTube trabajen solos y no se queden parados."""
     ahora = ahora or dt.datetime.now(dt.timezone.utc)
-    if clave not in COLCHON or COLCHON[clave] >= float(ajustes.get("hambre_dias", 1)):
+    if clave not in COLCHON or COLCHON[clave] >= float(ajustes.get("hambre_dias", 5)):
         return False
     estado = privado.leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {}
     ultimo = None        # el último turno de verdad: los que se cortaron esperando al cerebro de pago no cuentan
@@ -523,10 +565,10 @@ def main():
         con_ia, falta = (True, "") if a.prueba else hay_ia(arreglo=con_arreglo, solo_claude=solo_claude)
         gratis = False
         if not con_ia and falta == "claude" and clave in cfg.get("canales", {}) and con_hambre(clave, ajustes):
-            con_ia, falta = hay_ia(arreglo=con_arreglo)      # sin vídeos y sin Claude hace horas: escribe la gratis
+            con_ia, falta = hay_ia(arreglo=con_arreglo)      # sin apenas vídeos y sin Claude hace horas: escribe la gratis
             gratis = con_ia
             if gratis:
-                print(privado.limpiar(f"  {privado.alias(clave)}: sin vídeos y sin cerebro de pago hace horas: "
+                print(privado.limpiar(f"  {privado.alias(clave)}: con pocos vídeos y sin cerebro de pago hace horas: "
                                       "este turno lo escribe la IA gratis"), flush=True)
         if not con_ia and falta == "claude":     # cosa de esta cuenta, no de la fábrica: ni se corta la línea ni hay pausa
             ronda["esperan"][clave] = ("solo escribe con el cerebro de pago (lo decidió la Élite) y ahora no tiene su "

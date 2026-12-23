@@ -96,6 +96,14 @@ popular → voz → dibujos o clips → montaje → Juzgado (90 o más) → Coli
   guiones nuevos y no con la del arreglo (`videoteca.guionizar` usa `papel="arreglo"` cuando arregla); (2) cada turno
   cortado contaba como «turno» y el hambre (`fabrica.con_hambre`) nunca llegaba a las 4 h: ahora los turnos que acaban
   en `fabrica.ESPERA_CLAUDE` no cuentan y, pasadas 4 h sin turno de verdad, escribe la IA gratis (`--gratis`).
+- «No hay juez ahora» casi toda la tarde y tres canales sin ningún vídeo por delante (22-23 dic): la mayoría de los
+  juicios se iban en canales que ya tenían 20 días programados (al bajar de 21 volvían a intentarlo en cada ronda, en su
+  propia línea) y se comían los jueces de primera y la parte de Claude de todos. Arreglo: `fabrica.planear`, si hay algún
+  canal con menos de un día (`canales_vacios`), deja a los que tienen más de `colchon_comodo_dias` (10) en un turno cada
+  `horas_si_va_sobrado` (12) horas; confirmar su Sala de espera no se frena.
+- Un canal «solo Claude» con pocos días de vídeos y sin ningún turno desde hace semanas (23 dic, el de mapas): va detrás
+  de los vacíos, que se gastan la parte de Claude, y el hambre solo saltaba con menos de 1 día. Arreglo: `hambre_dias` es
+  ahora 5, para que empiece a llenar antes de quedarse a cero.
 - Los vídeos de la Videoteca (gta, curios, versus) suspenden por «el primer corte llega a los 7-10 s» aunque el
   Montador cambia de plano a los 1,6 s y cada 2 s (11 dic): los planos de una misma toma (bajo el agua, de noche, el mar)
   se parecen tanto que el medidor de cortes (`herramientas/fotogramas.py`, `scene>0.25`) no los ve, y el público
