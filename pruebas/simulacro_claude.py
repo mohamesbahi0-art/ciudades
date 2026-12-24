@@ -42,6 +42,9 @@ def crear(**kw):
         r = httpx2.Response(400, request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
         raise anthropic.BadRequestError("Your credit balance is too low to access the Anthropic API.", response=r,
                                         body=None)
+    if MODO["que"] == "llave_mala":
+        r = httpx2.Response(401, request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
+        raise anthropic.AuthenticationError("invalid x-api-key", response=r, body=None)
     if MODO["que"] == "se_niega":
         return respuesta("", parada="refusal")
     return respuesta('Aquí va:\n```json\n{"titulo": "Interés compuesto", "escenas": [1, 2, 3]}\n```')
@@ -145,6 +148,35 @@ e = privado.leer("estado/claude.json")
 comprobar(r == {"de": "gemini"} and e.get("sin_saldo") and "sin saldo" in e.get("aviso", ""), "sin saldo: apuntado y Gemini")
 claude.APAGADO = None                                   # un turno nuevo (otra ronda)
 comprobar(not claude.puede("guionista"), "en las 20 horas siguientes ni se intenta")
+
+# 8b. Llave rechazada: queda apuntado para las demás rondas, y una cuenta «solo Claude» no espera a una hora que no llega
+e["sin_saldo"] = None
+privado.escribir("estado/claude.json", e)
+MODO["que"] = "llave_mala"
+ia.SOLO_CLAUDE = True
+r = ia.preguntar("Escribe el guion", papel="guionista")
+comprobar(r == {"de": "gemini"} and claude.llave_mala(), "llave rechazada: apuntado y escribe la gratis en ese mismo turno")
+claude.APAGADO = None                                   # otra ronda
+antes = len(PEDIDOS)
+r = ia.preguntar("Escribe el guion", papel="guionista")
+comprobar(r == {"de": "gemini"} and len(PEDIDOS) == antes, "en la ronda siguiente ni se intenta: escribe la gratis")
+comprobar(not claude.puede("juez"), "tampoco cuenta como juez de primera")
+e = privado.leer("estado/claude.json")
+e["llave_mala"] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+privado.escribir("estado/claude.json", e)
+MODO["que"] = "bien"
+r = ia.preguntar("Escribe el guion", papel="guionista")
+e = privado.leer("estado/claude.json")
+comprobar(r != {"de": "gemini"} and not e.get("llave_mala") and not e.get("aviso"), "a las 3 h la prueba; si vale, vuelve sola")
+e["gastos"].append({"id": "lleno2", "dia": hoy, "fecha": hoy + "T00:00:00Z", "usd": 3.3, "papel": "guionista"})
+privado.escribir("estado/claude.json", e)
+try:
+    ia.preguntar("Escribe el guion", papel="guionista")
+    espera = False
+except gemini.SinIA:
+    espera = True
+comprobar(espera, "con la llave buena y sin presupuesto, la cuenta «solo Claude» espera como siempre")
+ia.SOLO_CLAUDE = False
 
 # 9. Dos turnos a la vez: no se pierde el gasto de ninguno
 a = {"gastos": [{"id": "x1", "dia": hoy, "fecha": "1", "usd": 0.1}], "dias": {hoy: 0.1}, "actualizado": "2026-11-23T10:00:00Z"}

@@ -225,6 +225,10 @@ privado.guardar_estado("central/hambriento.json", {"canal": "hambriento", "turno
     "ultimo_turno": {"terminado": "2026-12-10T02:00:00Z", "resultado": "hecho"}})
 comprobar("hambre: con un turno de verdad hace 2 h, todavía espera a Claude",
           not fabrica.con_hambre("hambriento", {"hambre_dias": 1, "horas_hambre_sin_claude": 4}, _ahora))
+_c = privado.leer("estado/claude.json", {}) or {}
+privado.escribir("estado/claude.json", dict(_c, llave_mala="2026-12-10T01:00:00Z"))
+comprobar("hambre: con la llave de Claude rechazada basta con 2 h", fabrica.con_hambre("hambriento", {"hambre_dias": 1}, _ahora))
+privado.escribir("estado/claude.json", _c)
 fabrica.COLCHON["hambriento"] = 3
 comprobar("hambre: con vídeos para días, no", not fabrica.con_hambre("hambriento", {"hambre_dias": 1}, _ahora))
 

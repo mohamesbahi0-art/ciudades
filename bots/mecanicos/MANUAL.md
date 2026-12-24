@@ -246,6 +246,21 @@ Lo que sí es avería (el turno sale en ROJO): para_claude siempre, sin repetir 
 Nunca: quitar el filtro o el cortafuegos, dar llaves o secretos a la caja, guardar el HAR, las cookies o los registros de
 rae, subir artefactos, imprimir la web en el registro ni subir los topes sin que lo pida el dueño.
 
+## La llave de Claude deja de valer (Taller, 24 dic)
+Señal: `estado/claude.json` → `aviso` «la llave de Claude no vale…» y turnos con «esta cuenta solo escribe con Claude y
+ahora no tiene presupuesto» aunque el gasto de hoy sea 0. Cada ronda volvía a creer que había Claude (el fallo solo se
+recordaba dentro del programa), así que los canales «solo Claude» fallaban y cortaban la línea.
+Arreglado: `llave_mala` queda apuntada en `estado/claude.json`; durante 3 h nadie lo intenta, después se prueba una vez y,
+si vale, se borra sola. Mientras, esos canales los escribe la IA gratis (cada 2 h como mucho si van cortos de vídeos,
+`horas_hambre_sin_llave`), con la misma nota mínima. Cambiar la llave solo puede hacerlo el dueño: los pasos le salen en
+la app («Claude no puede escribir»).
+
+## Un turno pasa una hora en «Herramientas» (Taller, 24 dic)
+Señal: el paso «Herramientas» de la Fábrica tarda 20-90 minutos en vez de 1-2 y la línea entera espera detrás. Es el
+almacén de programas de Ubuntu que usa GitHub, que a ratos va a gotas (sin dar error). Arreglado: lo hace
+`herramientas/preparar_maquina.sh`, que descarga con reloj (2 min) y, si no llega, sigue con el almacén oficial. Si vuelve
+a pasar en otro turno, cambiar allí sus líneas `apt-get` por este programa.
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.
