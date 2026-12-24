@@ -330,6 +330,9 @@ def con_hambre(clave, ajustes, ahora=None):
         hace = (ahora - huecos.fecha(ultimo)).total_seconds() / 3600 if ultimo else 999
     except (TypeError, ValueError):
         hace = 999
+    from bots.comun import claude
+    if claude.llave_mala():          # Claude no va a volver a ninguna hora hasta que el dueño cambie la llave: menos espera
+        return hace >= float(ajustes.get("horas_hambre_sin_llave", 2))
     return hace >= float(ajustes.get("horas_hambre_sin_claude", 4))
 
 

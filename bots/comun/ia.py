@@ -121,11 +121,11 @@ def preguntar(texto, papel=None, solo_primera=False, **kw):
         try:
             return _con_claude(texto, papel, kw)
         except claude.NoPuede as e:
-            if SOLO_CLAUDE and papel in ESCRIBEN:
+            if SOLO_CLAUDE and papel in ESCRIBEN and not claude.llave_mala():
                 raise gemini.SinIA(f"esta cuenta solo escribe con Claude y ahora no puede ({e})") from e
             print(f"cerebro: Claude no ha podido ({e}); piensa la IA gratis", flush=True)
         return _con_gemini(texto, papel, kw)
-    if SOLO_CLAUDE and papel in ESCRIBEN:
+    if SOLO_CLAUDE and papel in ESCRIBEN and not claude.llave_mala():     # con la llave rechazada no hay hora que esperar
         raise gemini.SinIA("esta cuenta solo escribe con Claude y ahora no tiene presupuesto: espera a su hora")
     if not (papel and claude.de_reserva(papel, a)):
         return _con_gemini(texto, papel, kw)

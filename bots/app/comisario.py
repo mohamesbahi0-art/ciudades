@@ -1562,6 +1562,12 @@ class Foto:
                                   actualizado=c.get("actualizado"))
             aviso = str(c.get("aviso") or "")
             if aviso and ("llave" in aviso.lower() or (c.get("sin_saldo") and (r.get("dias_para_creditos_nuevos") or 0) > 3)):
+                if c.get("llave_mala"):
+                    aviso = ("La llave de Claude ha dejado de valer. Los canales siguen con la IA gratis, pero aprueban menos "
+                             "vídeos. Para arreglarlo (no cuesta nada aparte: son los créditos de tu plan): 1) entra en "
+                             "platform.claude.com → API keys y crea una llave nueva; 2) en GitHub, en el repositorio "
+                             "ciudades → Settings → Secrets and variables → Actions, cambia ANTHROPIC_API_KEY por ella. "
+                             "No la pegues en ningún chat. La fábrica la prueba sola en unas 3 horas.")
                 self.avisos_nuevos["claude-llave"] = {"tipo": "mision", "ciudad": "central", "fecha": c.get("actualizado"),
                                                       "hecho": False, "titulo": "Claude no puede escribir", "texto": aviso}
         return docs

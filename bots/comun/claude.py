@@ -62,6 +62,7 @@ DEFECTO = {
 ESTADO = os.path.join("estado", "claude.json")
 DIAS_DETALLE = 40                        # días que se guarda cada llamada (después, solo el total del día)
 REINTENTO_SIN_SALDO = 20 * 3600
+REINTENTO_LLAVE = 3 * 3600             # con la llave rechazada, cada cuánto se prueba otra vez (por si el dueño la ha cambiado)
 MARGEN = 0.05                            # lo mínimo que tiene que quedar hoy para hacer otra llamada
 LADO_MAXIMO = 1280                       # fotos más grandes se achican (cada píxel cuesta)
 SISTEMA = ("Trabajas dentro de una fábrica de vídeos cortos (YouTube Shorts, TikTok e Instagram) de un creador adulto "
@@ -223,6 +224,24 @@ def gastado_hoy(papel, e=None):
     return total
 
 
+def _hace(fecha):
+    """Segundos desde una fecha del estado (None si no se entiende)."""
+    try:
+        desde = dt.datetime.strptime(str(fecha), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+    return (dt.datetime.now(dt.timezone.utc) - desde).total_seconds()
+
+
+def llave_mala():
+    """¿El servicio rechazó la llave la última vez y desde entonces no ha vuelto a contestar? Esperar «a su hora» no sirve
+    de nada: hasta que el dueño ponga otra, las cuentas que solo escribe Claude las escribe la IA gratis."""
+    try:
+        return bool(_estado().get("llave_mala"))
+    except Exception:
+        return False
+
+
 def puede(papel, a_su_hora=False):
     """¿Puede pensar Claude este trabajo ahora? Hace falta llave, el papel encendido y presupuesto de hoy.
     a_su_hora=True aplica el reparto por horas también a los papeles de reserva (el juez): la fábrica lo pregunta así
@@ -237,13 +256,10 @@ def puede(papel, a_su_hora=False):
         return False
     if not a.get("encendido", True) or not esfuerzo(papel, a):
         return False
-    if e.get("sin_saldo"):
-        try:
-            desde = dt.datetime.strptime(e["sin_saldo"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-            if (dt.datetime.now(dt.timezone.utc) - desde).total_seconds() < REINTENTO_SIN_SALDO:
-                return False
-        except ValueError:
-            pass
+    for apunte, espera in (("sin_saldo", REINTENTO_SIN_SALDO), ("llave_mala", REINTENTO_LLAVE)):
+        hace = _hace(e[apunte]) if e.get(apunte) else None
+        if hace is not None and hace < espera:
+            return False
     p = presupuesto(e, a)
     hucha = (a.get("aparte") or {}).get(papel)
     if hucha:                                # hucha propia del día: no depende de lo que haya gastado la fábrica
@@ -286,12 +302,12 @@ def _apuntar(papel, modelo, r, usd, donde):
     ULTIMO.clear()
     ULTIMO.update(motor="claude", modelo=g["modelo"], papel=papel, usd=g["usd"])
     try:
-        _guardar(sin_saldo=None, aviso="")
+        _guardar(sin_saldo=None, aviso="", llave_mala=None)
     except Exception as ex:                # se volverá a intentar en la siguiente llamada
         print(f"cerebro: no he podido apuntar el gasto ({type(ex).__name__})", flush=True)
 
 
-def _guardar(sin_saldo="igual", aviso=None):
+def _guardar(sin_saldo="igual", aviso=None, llave_mala="igual"):
     from bots.comun import privado
     e = _estado()
     ids = {g.get("id") for g in e["gastos"]}
@@ -301,6 +317,8 @@ def _guardar(sin_saldo="igual", aviso=None):
     e["gastos"] = [g for g in e["gastos"] if g.get("dia", "") >= corte]
     if sin_saldo != "igual":
         e["sin_saldo"] = sin_saldo
+    if llave_mala != "igual":
+        e["llave_mala"] = llave_mala
     if aviso is not None:
         e["aviso"] = aviso
     a = ajustes()
@@ -371,7 +389,8 @@ def preguntar(texto, papel, imagenes=(), json_salida=True, sin_audio=False, dond
                 betas=["server-side-fallback-2026-07-01"], fallbacks="default")
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
         APAGADO = "la llave de Claude no vale o no tiene permiso"
-        _guardar(aviso=f"{APAGADO} ({type(e).__name__})")
+        _guardar(aviso=f"{APAGADO} ({type(e).__name__})",
+                 llave_mala=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         raise NoPuede(APAGADO) from e
     except anthropic.NotFoundError as e:
         APAGADO = f"el modelo «{modelo}» no está disponible en esta cuenta"
