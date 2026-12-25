@@ -442,6 +442,33 @@ comprobar(turno.arreglo_pendiente("gta") is None and "REHAZ" not in VISTO["guion
           "lejos de la nota, se tira y se escribe otro distinto, como siempre")
 VISTO["nota_jueces"] = None
 
+# 4c. El tema que ya se ha intentado dos veces estos días no vuelve a salir (el «perfil criminal» de curios, 24 dic)
+comprobar(privado.palabras_tema("GTA 6 perfiles criminales 🚔 #shorts") & privado.palabras_tema("Tu nivel criminal")
+          and not privado.palabras_tema("GTA 6 vs GTA 5: ¿cuál es más realista? #shorts"),
+          "reconoce el mismo tema con otras palabras y no cuenta las que salen en todos los títulos")
+_central = os.path.join("estado", "central", "gta.json")
+_antes = privado.leer(_central, {})
+privado.escribir(_central, dict(_antes, turnos=[
+    {"titulo": t, "terminado": privado.ahora(), "version": v} for t, v in (
+        ("GTA 6 perfil criminal", 1), ("GTA 6 perfiles criminales", 1), ("El hidroavión", 1), ("El hidroavión", 2))]))
+_tandas, _pedidas = [], []
+_ideas = turno.escritor.ideas
+turno.escritor.ideas = lambda canal, lecciones, titulos, fuentes=None, n=3: (_pedidas.append(lecciones),
+                                                                              _tandas.pop(0))[1]
+_mudo = lambda *a, **k: None  # noqa: E731
+malas, buena = [{"idea": "a", "titulo": "Nivel criminal"}], {"idea": "b", "titulo": "El hidroavión secreto"}
+_tandas[:] = [malas + [buena]]
+comprobar(turno._ideas_nuevas("gta", {}, "", "", _mudo) == [buena] and len(_pedidas) == 1,
+          "quita la idea repetida; un arreglo del mismo vídeo no cuenta como otro intento")
+_tandas[:] = [malas, [buena]]
+comprobar(turno._ideas_nuevas("gta", {}, "", "", _mudo) == [buena] and "Nivel criminal" in _pedidas[-1],
+          "si todas repiten, pide otras una vez")
+_tandas[:] = [malas, malas]
+comprobar(turno._ideas_nuevas("gta", {}, "", "", _mudo) == malas, "si no hay otras, sigue con las que hay")
+comprobar("perfil criminal" in turno._aviso_temas("gta"), "el Escritor ve lo ya intentado")
+turno.escritor.ideas = _ideas
+privado.escribir(_central, _antes)
+
 # 5. Dos rondas tocan la videoteca a la vez: no se pierde ninguna toma ni ningún uso
 junto = privado.fusionar("estado/clips/videoteca.json",
                          {"tomas": [{"id": "A", "usos": 3}, {"id": "B", "usos": 1}]},

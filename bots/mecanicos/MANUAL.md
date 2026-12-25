@@ -261,6 +261,19 @@ almacén de programas de Ubuntu que usa GitHub, que a ratos va a gotas (sin dar 
 `herramientas/preparar_maquina.sh`, que descarga con reloj (2 min) y, si no llega, sigue con el almacén oficial. Si vuelve
 a pasar en otro turno, cambiar allí sus líneas `apt-get` por este programa.
 
+## Un canal repite el mismo tema y siempre suspende (Taller, 25 dic)
+Señal: en los turnos del canal salen títulos casi iguales uno tras otro (curios hizo nueve seguidos del «perfil
+criminal», entre 53 y 83 puntos; gta, tres de «512 jugadores»). Causa: al Escritor solo se le enseñaban los títulos
+publicados, y la Sala de Ideas premiaba el tema porque un vídeo antiguo fue bien. Arreglado en los canales de la
+Videoteca: `turno._ideas_nuevas` quita las ideas con un tema que ya salió en dos vídeos de los últimos 3 días
+(`privado.temas_repetidos`) y pide otras una vez; si no hay más, valen las que haya. Si una palabra normal hace que se
+descarten ideas buenas, añadirla a `privado._VACIAS`.
+
+## Un vídeo con clips de la Sala de espera se tira por 3 puntos (Taller, 25 dic)
+Señal: turno con `confirmacion`, suspendido a 5 puntos o menos de la nota y sin `arreglo_pendiente` (24 dic, un versus
+con 87). Causa: al confirmar, solo los animados pasaban a arreglarse. Arreglado: los de la Videoteca también, con el
+mismo margen y el mismo tope de versiones.
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.
