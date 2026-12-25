@@ -380,6 +380,14 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
                 resumen["arreglo_pendiente"] = {"version": arreglar.get("version"), "titulo": arreglar.get("titulo")}
             except Exception as e:
                 paso("escritor", f"no he podido apuntar el arreglo pendiente ({type(e).__name__})")
+        elif g.get("formato") in ("clips", "versus_clips") and not arreglo_pendiente(clave):
+            try:                # lo mismo para los de la Videoteca (el 24 dic se tiró un versus con 87)
+                arreglar = _arreglo_tomas(g, v, version, _umbral_tomas(canal, ajustes, minimo), versiones, minimo, None)
+                if arreglar:
+                    _guardar_arreglo(clave, arreglar, tipo="tomas")
+                    resumen["arreglo_pendiente"] = {"version": arreglar.get("version"), "titulo": arreglar.get("titulo")}
+            except Exception as e:
+                paso("escritor", f"no he podido apuntar el arreglo pendiente ({type(e).__name__})")
         paso("subidor", f"el juez de primera no lo aprueba ({v.get('total', '-')}/100): no se sube")
         resumen["destino_resultado"] = "suspendido"
     resumen["resultado"] = "hecho"
@@ -763,6 +771,39 @@ def _turno_clip(clave, canal, m, cuadernos, ajustes, trabajo, paso, resumen, a, 
     resumen["resultado"] = "hecho"
 
 
+def _aviso_temas(clave):
+    """Para el Escritor: los vídeos que ya ha intentado estos días. El 24 dic, curios hizo nueve veces seguidas el del
+    «perfil criminal», todos suspendidos: solo se le enseñaban los títulos publicados."""
+    titulos, _ = privado.temas_repetidos(clave)
+    if not titulos:
+        return ""
+    return ("\n- (YA INTENTADOS ESTOS DÍAS en esta cuenta: no repitas su tema ni su enfoque, aunque ese tema haya ido bien "
+            "antes; busca otra cosa del juego) " + "; ".join(f"«{t}»" for t in titulos[-20:]))
+
+
+def _ideas_nuevas(clave, canal, lecciones, contexto, paso):
+    """Las ideas para la Sala, sin las que repiten un tema ya intentado dos veces estos días. Si todas repiten, se piden
+    otras una vez; si siguen repitiendo, valen las que haya: ninguna cuenta se queda sin vídeo por esto."""
+    propuestas = escritor.ideas(canal, lecciones, privado.titulos_recientes(clave), contexto)
+    _, gastadas = privado.temas_repetidos(clave)
+
+    def frescas(lista):
+        return [i for i in lista if not privado.palabras_tema(i.get("titulo")) & gastadas]
+    if not gastadas or not propuestas:
+        return propuestas
+    buenas = frescas(propuestas)
+    if not buenas:
+        paso("escritor", "las ideas repiten un tema ya intentado estos días: propone otras")
+        vistas = "; ".join(f"«{i.get('titulo')}»" for i in propuestas)
+        try:
+            otras = escritor.ideas(canal, lecciones + f"\n- (Estas ideas NO valen, están repetidas: {vistas}. Propón "
+                                   "temas que no tengan nada que ver.)", privado.titulos_recientes(clave), contexto)
+        except ia.SinIA:
+            otras = []
+        buenas = frescas(otras)
+    return buenas or propuestas
+
+
 def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, lecciones, fuentes, lista):
     """Turno de un canal de GTA con la Videoteca: el Escritor escribe a partir de las tomas de juego de verdad (cada
     escena enseña lo que dice la voz) y el Montador las corta en planos de 2-3 s; en GTA 5 contra GTA 6, pantalla
@@ -774,19 +815,20 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
         disponibles, maximo=40 if canal.get("tipo") == "versus" else 30)
     # el que se queda cerca de la nota mínima no se tira: se rehace ESE vídeo corrigiendo lo que vieron los jueces
     minimo = tribunal.minima(canal)
-    umbral = minimo - int(canal.get("margen_arreglo_tomas", ajustes.get("margen_arreglo_tomas", MARGEN_TOMAS)))
+    umbral = _umbral_tomas(canal, ajustes, minimo)
     versiones = int(ajustes.get("versiones_por_video", VERSIONES))
     arreglar = None if a.prueba else arreglo_pendiente(clave, "tomas")    # lo que quedó del turno anterior
     if arreglar and int(arreglar.get("version") or 2) > versiones:
         arreglar = None
     idea, id_idea = None, None
+    ya_vistos = _aviso_temas(clave)
     if arreglar:
         paso("escritor", f"primero, arreglar «{arreglar.get('titulo', '')}» (se quedó en "
              f"{(arreglar.get('veredicto') or {}).get('total', '-')}/100)", "primero, arreglar el vídeo que se quedó cerca")
     elif ajustes.get("sala_ideas", True):
         try:
-            propuestas = escritor.ideas(canal, lecciones, privado.titulos_recientes(clave),
-                                        f"{fuentes}\n\n{catalogo}" if fuentes else catalogo)
+            propuestas = _ideas_nuevas(clave, canal, lecciones + ya_vistos,
+                                       f"{fuentes}\n\n{catalogo}" if fuentes else catalogo, paso)
             idea, id_idea = sala_ideas.elegir(clave, canal, propuestas, tribunal._pruebas(clave, canal))
             paso("escritor", f"la Sala de Ideas eligió «{(idea or {}).get('titulo')}» de {len(propuestas)}",
                  f"la Sala de Ideas eligió 1 de {len(propuestas)}")
@@ -808,11 +850,11 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
             if intento == 2:
                 paso("escritor", "segunda oportunidad: lo reescribe con el consejo del Juez")
             paso("escritor", "escribiendo el guion con las tomas")
-            g = videoteca.guionizar(canal, disponibles, lecciones + aviso_juez, privado.titulos_recientes(clave), fuentes,
-                                    idea)
+            g = videoteca.guionizar(canal, disponibles, lecciones + ya_vistos + aviso_juez,
+                                    privado.titulos_recientes(clave), fuentes, idea)
             g, vale = _jurado_guion(clave, canal, g, paso, a, alegatos=_alegatos_idea(id_idea),
                                     reescribir=lambda extra: videoteca.guionizar(
-                                        canal, disponibles, lecciones + aviso_juez + extra,
+                                        canal, disponibles, lecciones + ya_vistos + aviso_juez + extra,
                                         privado.titulos_recientes(clave), fuentes, idea))
         if not vale:
             paso("subidor", "el jurado popular no se convence con el guion: no se graba (se ahorra la voz)")
@@ -850,7 +892,7 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
                             audio=os.path.join(trabajo, "voz.mp3"), prueba=a.prueba)
         try:
             _sin_juez(v, a, paso, sala=dict(resumen=resumen, clave=clave, video=video, g=g, segundos=segundos,
-                                            id_guion=id_guion, intento=intento))
+                                            id_guion=id_guion, intento=intento, version=version))
         except _Hecho:                      # esta versión ya espera juez en la Sala: no queda nada por arreglar
             if arreglar and not a.prueba:
                 _guardar_arreglo(clave, None, tipo="tomas")
@@ -892,6 +934,11 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
     if v.get("veredicto") == "aprobado" and not a.prueba:
         videoteca.apuntar_usos(g.get("tomas_usadas") or [])
     resumen["resultado"] = "hecho"
+
+
+def _umbral_tomas(canal, ajustes, minimo):
+    """Desde qué nota se arregla un vídeo suspendido de la Videoteca en vez de tirarlo."""
+    return minimo - int(canal.get("margen_arreglo_tomas", ajustes.get("margen_arreglo_tomas", MARGEN_TOMAS)))
 
 
 def _arreglo_tomas(g, v, version, umbral, versiones, minimo, antes):

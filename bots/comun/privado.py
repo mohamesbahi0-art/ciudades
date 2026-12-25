@@ -3,6 +3,7 @@ configuración de canales, estado para la app y memoria de los robots."""
 import datetime as dt
 import json
 import os
+import re
 import sys
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -157,6 +158,37 @@ def intentados(clave, dias=3):
             if j.get("canal") == clave and j.get("titulo") and j["titulo"] not in vistos:
                 vistos.append(j["titulo"])
     return vistos[-40:]
+
+
+# palabras que salen en casi cualquier título y no dicen de qué va el vídeo
+_VACIAS = {"shorts", "gta", "este", "esta", "esto", "para", "pero", "como", "cual", "cuál", "quién", "quien", "todo", "todos",
+           "todas", "tiene", "tienes", "puedes", "sabías", "sabes", "seis", "cinco", "contra", "versus", "según", "desde",
+           "hasta", "sobre", "entre", "real", "reales", "vida", "juego", "juegos", "jugar", "jugando", "vídeo", "video",
+           "oculto", "oculta", "ocultos", "ocultas", "secreto", "secretos", "mejor", "gana", "realista", "comparativa",
+           "duelo", "tres", "ronda", "rondas", "juntos", "mira", "nuevo", "nueva", "función", "hace", "hacer", "dice", "jugadores", "jugador"}
+
+
+def palabras_tema(titulo):
+    """Las palabras que dicen de qué va un título, en corto («criminales» y «criminal» son la misma): sin emojis,
+    hashtags, números de una o dos cifras ni palabras que salen en todos."""
+    limpio = re.sub(r"#\w+", " ", str(titulo or "").lower())
+    return {p[:5] for p in re.findall(r"\w+", limpio)
+            if p not in _VACIAS and (len(p) >= 4 or (p.isdigit() and len(p) >= 3))}
+
+
+def temas_repetidos(clave, dias=3, veces=2):
+    """(títulos intentados estos días, palabras que ya han salido en `veces` o más de esos vídeos). Mira los turnos de la
+    cuenta, también los suspendidos; un arreglo o una confirmación del mismo vídeo no cuenta otra vez."""
+    import datetime as _dt
+    desde = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    turnos = (leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {}).get("turnos") or []
+    titulos = [t["titulo"] for t in turnos if t.get("titulo") and str(t.get("terminado") or "") >= desde
+               and int(t.get("version") or 1) == 1 and not t.get("confirmacion") and not t.get("prueba")]
+    cuenta = {}
+    for t in titulos:
+        for p in palabras_tema(t):
+            cuenta[p] = cuenta.get(p, 0) + 1
+    return list(dict.fromkeys(titulos)), {p for p, n in cuenta.items() if n >= veces}
 
 
 def exitos(clave, cuantos=6):

@@ -298,6 +298,24 @@ privado.escribir(espera._ruta(CLAVE), d)
 comprobar("lo que caduca en la sala se quita y se borra su archivo", len(en_espera()) == 1
           and espera.siguiente(CLAVE) is None and not en_espera())
 
+# uno de la Videoteca (clips) que el juez de primera deja cerca de la nota tampoco se tira
+for nota, version, espera_arreglo in ((87, 1, True), (60, 1, False), (87, 3, False)):
+    turno._guardar_arreglo(CLAVE, None)
+    turno._guardar_arreglo(CLAVE, None, tipo="tomas")
+    PRIMERA["hay"] = False
+    un_turno(["espera"])
+    d = privado.leer(espera._ruta(CLAVE), {})
+    d["videos"][0].update(estudio=False, version=version)
+    d["videos"][0]["guion"]["formato"] = "versus_clips"
+    privado.escribir(espera._ruta(CLAVE), d)
+    PRIMERA["hay"] = True
+    codigo, t7 = un_turno([nota])
+    pendiente = turno.arreglo_pendiente(CLAVE, "tomas") or {}
+    comprobar(f"Videoteca: confirmado con {nota}, versión {version} → " + ("se arregla" if espera_arreglo else "se tira"),
+              codigo == 0 and t7.get("destino_resultado") == "suspendido"
+              and pendiente.get("version") == (version + 1 if espera_arreglo else None))
+turno._guardar_arreglo(CLAVE, None, tipo="tomas")
+
 # sin juez de ningún tipo sigue siendo una espera normal (no un suspenso)
 PRIMERA["hay"] = False
 codigo, t6 = un_turno([None])
