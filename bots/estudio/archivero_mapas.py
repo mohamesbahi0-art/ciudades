@@ -77,17 +77,48 @@ def series(clave):
 SERIES = os.path.join("estado", "mapas", "series.json")      # las series que empezamos nosotros y cuántas partes tienen
 
 
+ATASCO = 4          # turnos suspendidos con la misma parte del mismo país: esa serie descansa y va otro país
+
+
+def atascadas(clave):
+    """{(iso, parte)} que llevan ATASCO turnos o más suspendidas entre los últimos turnos de la cuenta (se guardan 20).
+    Del 23 al 25 dic el canal gastó 8 turnos seguidos en «Reino Unido (Parte 2)». Cuando esos turnos quedan atrás, la
+    serie vuelve a tocar ella sola."""
+    turnos = (privado.leer(os.path.join("estado", "central", f"{clave}.json"), {}) or {}).get("turnos") or []
+    nombres, veces = _nombres(), {}
+    for t in turnos:
+        titulo = str(t.get("titulo") or "")
+        m, iso = PARTE.search(titulo), pais_del_titulo(titulo, nombres)
+        if t.get("destino_resultado") == "suspendido" and m and iso:
+            veces[(iso, int(m.group(1)))] = veces.get((iso, int(m.group(1))), 0) + 1
+    return {k for k, n in veces.items() if n >= ATASCO}
+
+
+def del_arreglo(clave, arreglar):
+    """El país y la parte del vídeo que se está arreglando (None si su título no lo dice): un arreglo rehace ese vídeo
+    aunque ahora le toque a otro país."""
+    titulo = str((arreglar or {}).get("titulo") or "")
+    m, iso = PARTE.search(titulo), pais_del_titulo(titulo)
+    if not m or not iso:
+        return None
+    parte = int(m.group(1))
+    partes = int(((privado.leer(SERIES, {}) or {}).get(iso) or {}).get("partes") or max(2, parte))
+    return {"pais": iso, "nombre": cartografo.nombre(iso), "parte": parte, "partes": max(parte, partes),
+            "anteriores": [t for t in series(clave).get(iso, {}).get("titulos", []) if t != titulo]}
+
+
 def siguiente(clave):
     """Lo que toca: {"pais", "nombre", "parte", "partes", "anteriores"}."""
+    descansan = atascadas(clave)
     hechas = series(clave)
     nuestras = privado.leer(SERIES, {}) or {}
     for iso, s in nuestras.items():                     # 1. terminar nuestras series (la parte que falte, en orden)
         hecho = max(hechas.get(iso, {}).get("partes") or [0])
-        if hecho < int(s.get("partes", PARTES)) and iso not in FUERA:
+        if hecho < int(s.get("partes", PARTES)) and iso not in FUERA and (iso, hecho + 1) not in descansan:
             return {"pais": iso, "nombre": cartografo.nombre(iso), "parte": hecho + 1, "partes": int(s.get("partes", PARTES)),
                     "anteriores": hechas.get(iso, {}).get("titulos", [])}
     for iso, s in hechas.items():                       # 2. las viejas que se quedaron en la Parte 1 acaban en la 2
-        if iso not in nuestras and s["partes"] == [1] and iso not in FUERA:
+        if iso not in nuestras and s["partes"] == [1] and iso not in FUERA and (iso, 2) not in descansan:
             return {"pais": iso, "nombre": cartografo.nombre(iso), "parte": 2, "partes": 2, "anteriores": s["titulos"]}
     for iso in ORDEN + sorted(cartografo.mundo()["paises"], key=lambda k: -cartografo.mundo()["paises"][k]["area"]):
         if iso not in hechas and iso not in nuestras and iso not in FUERA and cartografo.existe(iso) \

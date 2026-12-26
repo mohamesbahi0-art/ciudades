@@ -73,6 +73,11 @@ comprobar(len(g["hashtags"]) <= 5 and all(h.startswith("#") for h in g["hashtags
           f"máximo 5 hashtags y sin relleno: {g['hashtags']}")
 comprobar(g["coliseo"]["titulo_antes"] == guion["titulo"] and g["coliseo"]["campeon"], "se apunta el campeón y el título de antes")
 comprobar("🔥" in g["titulo"], "la salida campeona es la corregida en los combates")
+for propuesta in ("Sin ellos cae un coche gigante", "Cae un coche gigante (Parte 7) " + "muy " * 30):
+    con_parte = coliseo._limpia({"titulo": propuesta, "texto": "Un texto normal", "hashtags": ["#a"]}, True,
+                                {"titulo": "Alemania desaparece (Parte 2) #shorts", "hashtags": []})
+    comprobar(con_parte and con_parte["titulo"].endswith(" (Parte 2) #shorts") and "Parte 7" not in con_parte["titulo"],
+              "la «(Parte N)» de las series de mapas no se pierde")
 t = json.load(open(os.path.join(TMP, "privado", "estado", "coliseo", "torneos", os.listdir(os.path.join(TMP, "privado", "estado", "coliseo", "torneos"))[0])))
 comprobar([c["ronda"] for c in t["combates"]] == ["cuartos"] * 4 + ["semifinal"] * 2 + ["final"],
           "rondas con el nombre que entiende la app (cuartos, semifinal y final)")

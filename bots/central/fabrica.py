@@ -115,8 +115,8 @@ def planear(ajustes, cfg, revs, solo=None, ahora=None, linea=None):
         if en_sala and hay_juez_de_primera():
             return True               # confirmar lo que espera va antes que nada y no gasta intentos
         if llena:
-            esperan[clave] = (f"tiene {en_sala} vídeos en la Sala de espera (un juez suplente los dio por buenos): "
-                              "espera a que haya juez de primera para confirmarlos")
+            esperan[clave] = (f"tiene {en_sala} vídeos en la Sala de espera: espera a que haya "
+                              "juez de primera para juzgarlos")
             return False
         if pendiente(clave):          # un arreglo pendiente se salta el tope normal y la espera, pero no un tope duro
             if hechos >= tope * 2:
@@ -608,10 +608,11 @@ def main():
         privado.guardar_estado(fichero(a.linea), dict(ronda, linea=a.linea, cuota=subidor.cuota(), cola=len(subidor.en_cola()),
                                                     rondas=rondas))
         guardar(f"fábrica: turno de {clave} ({ultimo.get('destino_resultado') or ultimo.get('resultado')})")
-        sin_ia = sin_ia + 1 if codigo != 0 and str(ultimo.get("error") or "").startswith("SinIA") else 0
+        sin_juez = bool(ultimo.get("sin_juzgar"))        # el vídeo se ha guardado, pero no había ningún juez
+        sin_ia = sin_ia + 1 if sin_juez or (codigo != 0 and str(ultimo.get("error") or "").startswith("SinIA")) else 0
         if not a.prueba:             # la pausa de la app: se quita en cuanto un turno trabaja con IA
             if sin_ia:
-                pausa_sin_ia("juez" if "juez" in str(ultimo.get("error")) else "")
+                pausa_sin_ia("juez" if sin_juez or "juez" in str(ultimo.get("error")) else "")
             else:
                 from bots.central import obras
                 obras.reanudar()

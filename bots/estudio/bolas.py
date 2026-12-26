@@ -286,7 +286,7 @@ def guionizar(canal, lecciones, arreglar=None):
     """El Archivero elige país y parte; el guionista escribe; el Cartógrafo encuadra (en limpiar).
     Con `arreglar` (la versión suspendida y lo que le vieron los jueces) rehace esa misma parte corrigiéndola."""
     clave = canal.get("clave", "mapas")
-    toca = archivero_mapas.siguiente(clave)
+    toca = (archivero_mapas.del_arreglo(clave, arreglar) if arreglar else None) or archivero_mapas.siguiente(clave)
     hechos = archivero_mapas.titulos(clave)[-40:]
     anteriores = ("Otros vídeos del canal sobre este país (NO los continúes ni los nombres; no repitas sus chistes):\n" +
                   "\n".join(f"- {t}" for t in toca["anteriores"])) if toca["anteriores"] else ""

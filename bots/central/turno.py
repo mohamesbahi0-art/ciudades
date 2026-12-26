@@ -60,6 +60,15 @@ class _Hecho(Exception):
     """El turno ya está terminado (lo ha hecho el estudio de animación)."""
 
 
+def _apuntar_tomas(g):
+    """Que el siguiente vídeo no repita las mismas tomas mientras este espera en la Sala."""
+    if g.get("tomas_usadas"):
+        try:
+            videoteca.apuntar_usos(g["tomas_usadas"])
+        except Exception:
+            pass
+
+
 def _a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=None, **extra):
     """Un juez suplente da por bueno el vídeo: se guarda en la Sala de espera hasta que lo confirme un juez de primera.
     Devuelve True si queda guardado (el turno acaba ahí, sin suspenso y sin tirar nada)."""
@@ -68,11 +77,7 @@ def _a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=None, **ext
     except Exception as e:
         paso("juez_guardia", f"no he podido guardar el vídeo en la sala de espera ({type(e).__name__}): espera sin él")
         return False
-    if g.get("tomas_usadas"):                  # que el siguiente vídeo no repita las mismas tomas mientras este espera
-        try:
-            videoteca.apuntar_usos(g.get("tomas_usadas") or [])
-        except Exception:
-            pass
+    _apuntar_tomas(g)
     nota = v.get("nota_suplente", "-")
     paso("juez_guardia", f"el juez suplente lo da por bueno ({nota}/100), pero nada sale sin un juez de primera: el "
          "vídeo se queda en la Sala de espera hasta que lo confirme", f"el juez suplente lo da por bueno ({nota}/100): "
@@ -82,12 +87,35 @@ def _a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=None, **ext
     return True
 
 
+def _sin_juzgar_a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=None, **extra):
+    """Ningún juez contesta y el vídeo ya está montado: se guarda en la Sala de espera, sin nota, y lo juzga un juez de
+    primera en cuanto lo haya. Antes se tiraba (25 dic: 9 de 24 turnos de los canales de clips). True si queda guardado."""
+    try:
+        if not sala_espera.cabe_sin_juzgar(clave):
+            return False
+        sala_espera.guardar(clave, video, g, v, segundos, id_guion=id_guion, obra=resumen.get("obra"),
+                            extra=dict(extra, sin_juzgar=True))
+    except Exception as e:
+        paso("juez_guardia", f"no he podido guardar el vídeo en la sala de espera ({type(e).__name__}): espera sin él")
+        return False
+    _apuntar_tomas(g)
+    paso("juez_guardia", "no hay juez ahora (la IA no contesta): el vídeo ya montado se guarda en la Sala de espera y lo "
+         "juzga un juez de primera en cuanto lo haya")
+    resumen.update(titulo=g.get("titulo"), destino_resultado="espera_juez", resultado="hecho", sin_juzgar=True,
+                   segundos=round(segundos, 1))
+    for campo in ("veredicto", "nota", "consejo", "juicio", "juicio_app", "fallos", "tribunal"):
+        resumen.pop(campo, None)               # son del intento anterior, no de este vídeo
+    return True
+
+
 def _sin_juez(v, a, paso, sala=None):
     """Si no ha habido quien juzgue (la IA no contesta), el turno espera: ni segundo intento, ni suspenso, ni se tira.
     `sala`: lo que hace falta para guardar el vídeo si un juez suplente lo ha dado por bueno (ver _a_la_sala)."""
     if v.get("veredicto") != "sin_juicio" or a.prueba:
         return
     if v.get("preaprobado") and sala and _a_la_sala(v, paso, **sala):
+        raise _Hecho()
+    if not v.get("preaprobado") and sala and _sin_juzgar_a_la_sala(v, paso, **sala):
         raise _Hecho()
     paso("juez_guardia", "no hay juez ahora (la IA no contesta): el vídeo no se puede juzgar; espera a la siguiente ronda")
     raise ia.SinIA("no hay juez ahora: el vídeo se queda sin juzgar y espera a la siguiente ronda")
@@ -315,6 +343,7 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
     Devuelve True si el turno se acaba aquí; False si la cuenta puede hacer otro vídeo mientras tanto."""
     g = ficha["guion"]
     nota_suplente = ficha.get("nota", "-")
+    esperaba = "sin juzgar" if ficha.get("sin_juzgar") else f"con {nota_suplente}/100 del suplente"
 
     def sigue_esperando(motivo):
         if not sala_espera.llena(clave):
@@ -328,8 +357,8 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
         return True
     if not ia.hay_de_primera("juez"):
         return sigue_esperando("todavía no hay juez de primera")
-    paso("juez_guardia", f"hay juez de primera: confirma «{g.get('titulo', '')}», que esperaba con {nota_suplente}/100 "
-         "del suplente", f"hay juez de primera: confirma el vídeo que esperaba ({nota_suplente}/100 del suplente)")
+    paso("juez_guardia", f"hay juez de primera: confirma «{g.get('titulo', '')}», que esperaba {esperaba}",
+         f"hay juez de primera: confirma el vídeo que esperaba {esperaba}")
     try:
         video = sala_espera.bajar(ficha, os.path.join(trabajo, "espera"))
     except Exception as e:
@@ -345,7 +374,7 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
     segundos, id_guion = float(ficha.get("segundos") or montador.duracion(video)), ficha.get("id_guion")
     version = int(ficha.get("version") or 1)
     v.update(intento=ficha.get("intento", 1), version=version,
-             instruccion={"cerebro": ficha.get("suplente"), "total": ficha.get("nota")})
+             instruccion=None if ficha.get("sin_juzgar") else {"cerebro": ficha.get("suplente"), "total": ficha.get("nota")})
     id_tribunal = tribunal.guardar_juicio(clave, g, v)
     id_juicio = cuadernos["juez_guardia"].apuntar("juicio", {"canal": clave, "guion": id_guion, "confirmacion": True,
                                                              "veredicto": v["veredicto"], "total": v.get("total"),
@@ -560,6 +589,11 @@ def _turno_estudio(clave, canal, cuadernos, nombres, trabajo, paso, resumen, a, 
                 _a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=id_guion, intento=intento,
                            version=version, estudio=True):
             _apuntar_arreglo(clave, aplazado, a, acepta_arreglo)  # esa versión ya no está pendiente (el aplazado, sí)
+            raise _Hecho()
+        if v.get("veredicto") == "sin_juicio" and not a.prueba and not v.get("preaprobado") and \
+                _sin_juzgar_a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=id_guion, intento=intento,
+                                      version=version, estudio=True):
+            _apuntar_arreglo(clave, aplazado, a, acepta_arreglo)
             raise _Hecho()
         if v.get("veredicto") == "sin_juicio" and not a.prueba:
             # no hay juez ahora (ni la IA gratis ni la de pago): nada sale sin juicio y no cuenta como suspenso
@@ -1021,8 +1055,10 @@ def main(argv=None):
         if sigue_en_sala:      # el juez de primera no ha contestado: la tarjeta de ese vídeo vuelve a «en la Sala»
             obras.apuntar(id_obra, clave, titulo=(en_sala.get("guion") or {}).get("titulo"), robot="juez_guardia",
                           paso="juzgado", estado="esperando", en_sala=True,
-                          detalle=f"el juez suplente lo da por bueno ({en_sala.get('nota', '-')}/100): espera en la "
-                                  "Sala de espera a que lo confirme un juez de primera")
+                          detalle="ya está montado: espera en la Sala de espera a que haya un juez de primera"
+                          if en_sala.get("sin_juzgar") else
+                          f"el juez suplente lo da por bueno ({en_sala.get('nota', '-')}/100): espera en la "
+                          "Sala de espera a que lo confirme un juez de primera")
         if getattr(a, "solo_confirmar", False):
             paso("turno", "este canal ya tiene vídeos para más días de los que pidió el dueño: solo venía a confirmar "
                  "la Sala de espera, no hace vídeo nuevo", "solo venía a confirmar la Sala de espera")
@@ -1296,8 +1332,10 @@ def main(argv=None):
             elif fin == "espera_juez":           # un suplente lo dio por bueno: espera en la sala al juez de primera
                 obras.apuntar(id_obra, clave, titulo=resumen.get("titulo"), robot="juez_guardia", paso="juzgado",
                               estado="esperando", en_sala=True,
-                              detalle=f"el juez suplente lo da por bueno ({resumen.get('nota_suplente', '-')}/100): "
-                                      "espera en la Sala de espera a que lo confirme un juez de primera")
+                              detalle="ya está montado: espera en la Sala de espera a que haya un juez de primera"
+                              if resumen.get("sin_juzgar") else
+                              f"el juez suplente lo da por bueno ({resumen.get('nota_suplente', '-')}/100): "
+                              "espera en la Sala de espera a que lo confirme un juez de primera")
             else:
                 pendiente = resumen.get("arreglo_pendiente")
                 obras.apuntar(id_obra, clave, titulo=resumen.get("titulo"),

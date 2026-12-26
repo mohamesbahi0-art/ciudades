@@ -316,11 +316,29 @@ for nota, version, espera_arreglo in ((87, 1, True), (60, 1, False), (87, 3, Fal
               and pendiente.get("version") == (version + 1 if espera_arreglo else None))
 turno._guardar_arreglo(CLAVE, None, tipo="tomas")
 
-# sin juez de ningún tipo sigue siendo una espera normal (no un suspenso)
+# sin juez de ningún tipo no es un suspenso: el vídeo montado se guarda sin nota y lo juzga después uno de primera
 PRIMERA["hay"] = False
 codigo, t6 = un_turno([None])
-comprobar("sin ningún juez (ni suplente) el turno espera como siempre", codigo == 1
-          and str(t6.get("error", "")).startswith("SinIA") and espera.cuantos(CLAVE) == 0)
+ficha = espera.siguiente(CLAVE) or {}
+ob = (privado.leer(obras.ARCHIVO, {}).get("obras") or {}).get(t6.get("obra")) or {}
+comprobar("sin ningún juez (ni suplente) el vídeo montado se guarda en la Sala, sin nota", codigo == 0
+          and t6.get("destino_resultado") == "espera_juez" and t6.get("sin_juzgar") and ficha.get("sin_juzgar")
+          and ficha.get("nota") is None and ob.get("en_sala") and "suplente" not in ob.get("detalle", ""))
+codigo, t8 = un_turno([None])
+comprobar("uno sin juzgar nunca ocupa el último sitio de la Sala: el turno espera como siempre", codigo == 1
+          and str(t8.get("error", "")).startswith("SinIA") and espera.cuantos(CLAVE) == 1)
+PRIMERA["hay"] = True
+antes = len(bandeja())
+codigo, t9 = un_turno([91])
+comprobar("con juez de primera se juzga ese mismo vídeo, sin rehacerlo, y sale si aprueba", codigo == 0
+          and JUZGADOS[0]["confirmar"] and JUZGADOS[0]["titulo"] == ficha["guion"]["titulo"] and t9.get("nota") == 91
+          and t9.get("destino_resultado") == "para_subir" and len(bandeja()) > antes and espera.cuantos(CLAVE) == 0)
+PRIMERA["hay"] = False
+un_turno([None])
+PRIMERA["hay"] = True
+codigo, t10 = un_turno([60])
+comprobar("y si el juez de primera no lo aprueba, no sale", codigo == 0 and t10.get("destino_resultado") == "suspendido"
+          and espera.cuantos(CLAVE) == 0)
 
 print("Simulacro de la Sala de espera: " + ("todo bien" if not FALLOS else f"{FALLOS} fallo(s)"))
 sys.exit(1 if FALLOS else 0)
