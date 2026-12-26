@@ -282,7 +282,7 @@ Arreglado: `coliseo._limpia` conserva la parte y, con `ATASCO` (4) turnos suspen
 descansa y va otro país (`archivero_mapas.atascadas`). Vuelve sola cuando esos turnos quedan atrás.
 
 ## Vídeos ya montados que se tiran por falta de juez (Taller, 26 dic)
-Señal: turnos con «SinIA: no hay juez ahora» después de grabar y montar (9 de 24 el 25 dic), sobre todo de madrugada.
+Señal: turnos con «SinIA: no hay juez ahora» después de grabar y montar (14 de 28 el 25 dic), sobre todo de madrugada.
 Arreglado: el vídeo se guarda en la Sala de espera con `sin_juzgar` (2 por cuenta como mucho y nunca en el último sitio)
 y lo juzga un juez de primera al empezar el siguiente turno en que lo haya. Nada sale sin su aprobado. La ronda sigue
 contando ese turno como «sin IA»: con dos seguidos, para hasta la siguiente.
