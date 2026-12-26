@@ -89,7 +89,7 @@ def _a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=None, **ext
 
 def _sin_juzgar_a_la_sala(v, paso, resumen, clave, video, g, segundos, id_guion=None, **extra):
     """Ningún juez contesta y el vídeo ya está montado: se guarda en la Sala de espera, sin nota, y lo juzga un juez de
-    primera en cuanto lo haya. Antes se tiraba (25 dic: 9 de 24 turnos de los canales de clips). True si queda guardado."""
+    primera en cuanto lo haya. Antes se tiraba (25 dic: 14 de 28 turnos de los canales de clips). True si queda guardado."""
     try:
         if not sala_espera.cabe_sin_juzgar(clave):
             return False
