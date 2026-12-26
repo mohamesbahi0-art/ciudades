@@ -104,6 +104,11 @@ def _sin_creditos(texto):
     return "\n".join(l for l in (texto or "").splitlines() if not l.strip().startswith(CREDITOS)).strip()
 
 
+# «(Parte 2)»: el Archivero de mapas sigue sus series por ese número. Los gladiadores lo quitaban (23-25 dic, en los cuatro
+# vídeos que subió la fábrica al canal de mapas) y entonces la misma parte volvía a tocar una y otra vez.
+_PARTE = re.compile(r"\(\s*parte\s*\d+\s*\)", re.I)
+
+
 def _limpia(salida, youtube, original):
     """La salida campeona dentro de las reglas; si no vale, None (y se queda la de siempre)."""
     if not isinstance(salida, dict):
@@ -117,6 +122,10 @@ def _limpia(salida, youtube, original):
             etiquetas.append(h)
     if youtube:
         titulo = re.sub(r"\s*#shorts\b", "", titulo, flags=re.I).strip()
+    if parte := _PARTE.search(str(original.get("titulo") or "")):
+        titulo = " ".join(_PARTE.sub(" ", titulo).split())
+        titulo = f"{titulo[:89 - len(parte.group(0))].rstrip()} {parte.group(0)}"
+    if youtube:
         titulo = f"{titulo[:90].rstrip()} #shorts"
     if not 12 <= len(titulo) <= 100 or len(texto) < 10:
         return None

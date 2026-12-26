@@ -88,6 +88,19 @@ privado.apuntar_titulo("mapas", g["titulo"])
 segundo = archivero_mapas.siguiente("mapas")
 comprobar(segundo["pais"] == primero["pais"] and segundo["parte"] == 2 and segundo["anteriores"], "después toca la Parte 2 del mismo país")
 
+# una parte que suspende turno tras turno descansa y va otro país; el arreglo de un vídeo sigue siendo de su país
+nombre = primero["nombre"]
+historial = os.path.join("estado", "central", "mapas.json")
+malo = {"titulo": f"{nombre} desaparece otra vez (Parte 2) #shorts", "destino_resultado": "suspendido"}
+privado.escribir(historial, {"turnos": [malo] * (archivero_mapas.ATASCO - 1)})
+comprobar(archivero_mapas.siguiente("mapas")["pais"] == primero["pais"], "con pocos suspensos sigue la misma serie")
+privado.escribir(historial, {"turnos": [malo] * archivero_mapas.ATASCO})
+otro = archivero_mapas.siguiente("mapas")
+comprobar(otro["pais"] != primero["pais"] and otro["parte"] == 1, f"atascado en la Parte 2: pasa a otro país ({otro['pais']})")
+arreglo = archivero_mapas.del_arreglo("mapas", malo)
+comprobar(arreglo["pais"] == primero["pais"] and arreglo["parte"] == 2, "el arreglo rehace su país y su parte")
+privado.escribir(historial, {"turnos": []})
+
 from bots.estudio import estudio  # noqa: E402
 sin_parte = bolas.limpiar(json.loads(json.dumps(g)))
 comprobar(len(sin_parte["escenas"]) == len(g["escenas"]) and sin_parte["escenas"][0]["bolas"] == g["escenas"][0]["bolas"],

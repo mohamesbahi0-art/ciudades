@@ -157,8 +157,18 @@ comprobar("el turno siguiente empieza por el arreglo pendiente y aprueba",
           and turno.arreglo_pendiente(CLAVE) is None)
 
 # 4. No hay juez: nada sale sin juicio, no cuenta como suspenso y la app lo ve «esperando» en el Juzgado
+# (aquí el vídeo no se puede guardar en la Sala de espera: lo de guardarlo se prueba en simulacro_espera.py)
 limpiar()
+guardar_bien = turno.sala_espera.guardar
+
+
+def sin_almacen(*a, **k):
+    raise RuntimeError("el almacén no contesta")
+
+
+turno.sala_espera.guardar = sin_almacen
 codigo, t = un_turno([84, None])
+turno.sala_espera.guardar = guardar_bien
 pendiente = turno.arreglo_pendiente(CLAVE) or {}
 ob = (privado.leer(obras.ARCHIVO, {}) or {}).get("obras", {})
 ficha = list(ob.values())[0] if ob else {}

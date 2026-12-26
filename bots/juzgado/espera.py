@@ -7,6 +7,8 @@ fábrica sigue trabajando las 24 horas sin bajar el listón del dueño (nada sal
 
 - El vídeo va a la estantería «espera» del almacén privado; la ficha, a estado/espera/<alias>.json.
 - Cada cuenta puede tener POR_CUENTA vídeos esperando; con la sala llena, la cuenta espera al juez en vez de hacer más.
+- También espera aquí (SIN_JUZGAR por cuenta como mucho) el vídeo montado que nadie pudo juzgar porque a esa hora no contestaba
+  ningún juez: su ficha lleva `sin_juzgar` y no tiene nota. Antes se tiraba.
 - En el siguiente turno de la cuenta con juez de primera, el vídeo se juzga otra vez (solo jueces de primera) y, si
   aprueba, sigue su camino de siempre: Coliseo y subida o bandeja. Lo que lleva CADUCA_HORAS sin confirmarse se quita.
 """
@@ -20,6 +22,7 @@ ESTANTE = "espera"
 CARPETA = os.path.join("estado", "espera")
 POR_CUENTA = 2
 CADUCA_HORAS = 36
+SIN_JUZGAR = 2
 
 
 def _ruta(clave):
@@ -50,6 +53,13 @@ def _vivos(clave, limpiar=False):
                     pass
         _escribir(clave, vivos)
     return sorted(vivos, key=lambda e: str(e.get("fecha") or ""))
+
+
+def cabe_sin_juzgar(clave):
+    """¿Se puede guardar un vídeo que nadie ha juzgado? SIN_JUZGAR por cuenta y nunca en el último sitio de la sala: así no echa
+    a uno que ya dio por bueno el suplente ni deja la cuenta parada esperando al juez."""
+    vivos = _vivos(clave)
+    return len(vivos) < _tope() - 1 and sum(1 for e in vivos if e.get("sin_juzgar")) < SIN_JUZGAR
 
 
 def _escribir(clave, videos):

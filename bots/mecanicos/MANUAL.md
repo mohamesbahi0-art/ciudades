@@ -274,6 +274,19 @@ Señal: turno con `confirmacion`, suspendido a 5 puntos o menos de la nota y sin
 con 87). Causa: al confirmar, solo los animados pasaban a arreglarse. Arreglado: los de la Videoteca también, con el
 mismo margen y el mismo tope de versiones.
 
+## El canal de mapas se atasca en un país o repite una parte (Taller, 26 dic)
+Señal: muchos turnos seguidos suspendidos con «(Parte 2)» del mismo país, o vídeos subidos sin «(Parte N)» en el título.
+Eran dos cosas: el Coliseo quitaba «(Parte N)» al cambiar el título, y el Archivero sigue las series por ese número (la
+misma parte podía tocar para siempre); y una parte que no salía se intentaba sin fin (8 turnos con Reino Unido).
+Arreglado: `coliseo._limpia` conserva la parte y, con `ATASCO` (4) turnos suspendidos entre los últimos 20, esa parte
+descansa y va otro país (`archivero_mapas.atascadas`). Vuelve sola cuando esos turnos quedan atrás.
+
+## Vídeos ya montados que se tiran por falta de juez (Taller, 26 dic)
+Señal: turnos con «SinIA: no hay juez ahora» después de grabar y montar (9 de 24 el 25 dic), sobre todo de madrugada.
+Arreglado: el vídeo se guarda en la Sala de espera con `sin_juzgar` (2 por cuenta como mucho y nunca en el último sitio)
+y lo juzga un juez de primera al empezar el siguiente turno en que lo haya. Nada sale sin su aprobado. La ronda sigue
+contando ese turno como «sin IA»: con dos seguidos, para hasta la siguiente.
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.
