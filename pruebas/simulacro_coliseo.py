@@ -77,7 +77,10 @@ for propuesta in ("Sin ellos cae un coche gigante", "Cae un coche gigante (Parte
     con_parte = coliseo._limpia({"titulo": propuesta, "texto": "Un texto normal", "hashtags": ["#a"]}, True,
                                 {"titulo": "Alemania desaparece (Parte 2) #shorts", "hashtags": []})
     comprobar(con_parte and con_parte["titulo"].endswith(" (Parte 2) #shorts") and "Parte 7" not in con_parte["titulo"],
-              "la «(Parte N)» de las series de mapas no se pierde")
+              "la «(Parte N)» de los vídeos de mapas de antes no se pierde")
+sin_parte = coliseo._limpia({"titulo": "Cae un coche gigante (Parte 7)", "texto": "Un texto normal", "hashtags": ["#a"]}, True,
+                            {"titulo": "Alemania desaparece #shorts", "hashtags": []})
+comprobar(sin_parte and "Parte" not in sin_parte["titulo"], "un gladiador no puede inventarse «(Parte N)»")
 t = json.load(open(os.path.join(TMP, "privado", "estado", "coliseo", "torneos", os.listdir(os.path.join(TMP, "privado", "estado", "coliseo", "torneos"))[0])))
 comprobar([c["ronda"] for c in t["combates"]] == ["cuartos"] * 4 + ["semifinal"] * 2 + ["final"],
           "rondas con el nombre que entiende la app (cuartos, semifinal y final)")

@@ -1,6 +1,6 @@
 """Simulacro del canal de mapas («bolas») con una IA de mentira: el Archivero elige país y parte sin repetir y en orden,
 el guion se limpia (encuadres del Cartógrafo, bolas con bandera, el país borrado desde el primer fotograma y sin su
-bola, 12 palabras de voz por escena, lo que promete el título puesto como objeto, «(Parte N)» en el título y el crédito
+bola, 12 palabras de voz por escena, lo que promete el título puesto como objeto, «(Parte N)» fuera del título y el crédito
 de los mapas) y se dibuja un vídeo de verdad con voz, mapa y bolas. Con SIMULACRO_GUARDA=<carpeta> deja ahí el vídeo.
 
     python pruebas/simulacro_bolas.py
@@ -69,7 +69,8 @@ primero = archivero_mapas.siguiente("mapas")
 comprobar(primero["parte"] == 1 and primero["pais"] not in archivero_mapas.FUERA, f"empieza un país nuevo: {primero['pais']}")
 g = bolas.guionizar(canal, "")
 comprobar(g["pais"] == primero["pais"] and g["parte"] == 1 and g["partes"] == 3, "el guion es del país y la parte que tocan")
-comprobar(g["titulo"].endswith("(Parte 1) #shorts"), "el título lleva «(Parte 1)»")
+comprobar("parte" not in g["titulo"].lower() and primero["nombre"].lower() in g["titulo"].lower(),
+          "el título dice el país y no lleva «(Parte N)»")
 comprobar(g["borrado_desde"] == 0 and all(e["accion"] in bolas.ACCIONES for e in g["escenas"]),
           "el país ya está borrado en el primer fotograma (nadie lo vuelve a pintar)")
 comprobar(all(b["pais"] != g["pais"] for e in g["escenas"] for b in e["bolas"]), "la bola del país borrado no sale")
@@ -87,6 +88,18 @@ comprobar("Natural Earth" in g["descripcion"], "la descripción lleva el crédit
 privado.apuntar_titulo("mapas", g["titulo"])
 segundo = archivero_mapas.siguiente("mapas")
 comprobar(segundo["pais"] == primero["pais"] and segundo["parte"] == 2 and segundo["anteriores"], "después toca la Parte 2 del mismo país")
+archivero_mapas.hecha(dict(g, parte=2, titulo="¡Cae algo gigante en el hueco! #shorts"))      # el Coliseo quitó el país
+tercero = archivero_mapas.siguiente("mapas")
+comprobar(tercero["pais"] == primero["pais"] and tercero["parte"] == 3 and len(tercero["anteriores"]) == 2,
+          "una parte subida cuenta aunque su título no nombre al país")
+comprobar(archivero_mapas.ya_subida({"pais": primero["pais"], "parte": 2})
+          and not archivero_mapas.ya_subida({"pais": primero["pais"], "parte": 3}), "sabe qué partes están subidas")
+privado.escribir(archivero_mapas.SERIES, {primero["pais"]: {"partes": 3}})
+from bots.juzgado import espera  # noqa: E402
+_vivos = espera._vivos
+espera._vivos = lambda clave: [{"guion": {"pais": primero["pais"], "parte": 2, "titulo": "x"}}]
+comprobar(archivero_mapas.siguiente("mapas")["pais"] != primero["pais"], "no repite una parte que ya espera juez en la Sala")
+espera._vivos = _vivos
 
 # una parte que suspende turno tras turno descansa y va otro país; el arreglo de un vídeo sigue siendo de su país
 nombre = primero["nombre"]
@@ -99,6 +112,11 @@ otro = archivero_mapas.siguiente("mapas")
 comprobar(otro["pais"] != primero["pais"] and otro["parte"] == 1, f"atascado en la Parte 2: pasa a otro país ({otro['pais']})")
 arreglo = archivero_mapas.del_arreglo("mapas", malo)
 comprobar(arreglo["pais"] == primero["pais"] and arreglo["parte"] == 2, "el arreglo rehace su país y su parte")
+arreglo = archivero_mapas.del_arreglo("mapas", {"titulo": f"{nombre} desaparece #shorts", "guion": {"pais": primero["pais"], "parte": 3}})
+comprobar(arreglo["pais"] == primero["pais"] and arreglo["parte"] == 3, "y también sin «(Parte N)» en el título")
+nuevo = {"titulo": f"{nombre} desaparece #shorts", "destino_resultado": "suspendido", "pais": primero["pais"], "parte": 2}
+privado.escribir(historial, {"turnos": [nuevo] * archivero_mapas.ATASCO})
+comprobar(archivero_mapas.atascadas("mapas") == {(primero["pais"], 2)}, "el atasco se ve sin «(Parte N)» en el título")
 privado.escribir(historial, {"turnos": []})
 
 from bots.estudio import estudio  # noqa: E402

@@ -236,10 +236,9 @@ def limpiar(g):
     g["hueco"] = {"caja": hueco.get("caja") or c0,
                   "centro": hueco.get("centro") or [(c0[0] + c0[2]) / 2, (c0[1] + c0[3]) / 2]}
     titulo = str(g.get("titulo") or f"{g['pais_nombre']} desaparece").replace("#shorts", "").strip()
-    if not titulo.lower().startswith(g["pais_nombre"].lower()):    # el Archivero sigue las series por el título
+    titulo = " ".join(archivero_mapas.PARTE.sub(" ", titulo).split())   # la parte se lleva por dentro (g["parte"])
+    if not titulo.lower().startswith(g["pais_nombre"].lower()):    # que se sepa de qué país va
         titulo = f"{g['pais_nombre']}: {titulo}"
-    if partes > 1 and f"(Parte {parte})" not in titulo:
-        titulo = archivero_mapas.PARTE.sub("", titulo).strip() + f" (Parte {parte})"
     g["titulo"] = (titulo[:88] + " #shorts").strip()
     gancho = re.sub(r"\(?\bparte\s*\d+(\s*/\s*\d+)?\)?", "", str(g.get("texto_pantalla") or ""), flags=re.I).strip(" :-·")
     g["texto_pantalla"] = (gancho or f"¿Y SI {g['pais_nombre'].upper()} DESAPARECIERA?")[:40]

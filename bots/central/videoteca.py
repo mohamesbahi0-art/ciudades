@@ -552,6 +552,35 @@ def _sin_imagen(g, lista, versus):
     return sueltas
 
 
+MOVIDAS = {"coches", "conducir", "persecución", "aviones", "barcos", "motos", "físicas", "explosiones", "armas"}
+
+
+def _primera_toma(g, lista):
+    """La primera imagen decide si la gente se queda. Si el Escritor agota sus intentos y la toma del gancho sigue sin
+    enseñar nada de lo que se dice (27 dic: «MIRA TU PERFIL CRIMINAL» sobre el suelo de un dormitorio), se cambia por la
+    que mejor pega con el título o, si no la hay, por una con movimiento. Devuelve True si la cambia."""
+    escenas = g.get("escenas") or []
+    if 1 not in _sin_imagen(g, lista, False):
+        return False
+    por_id = {t["id"]: t for t in lista}
+    raices = _raices(f"{g.get('titulo') or ''} {g.get('texto_pantalla') or ''} {escenas[0].get('texto') or ''}")
+    if _de_tema(por_id[escenas[0]["toma"]], raices):
+        return False                                        # enseña lo que promete el título
+    segunda = escenas[1].get("toma") if len(escenas) > 1 else None
+    candidatas = [t for t in lista if t["id"] != segunda]
+    buenas = [t for t in candidatas if _de_tema(t, raices)]
+    if not buenas:
+        if MOVIDAS & set(por_id[escenas[0]["toma"]].get("etiquetas") or []):
+            return False                                    # ya arranca con movimiento
+        buenas = [t for t in candidatas if MOVIDAS & set(t.get("etiquetas") or [])]
+    if not buenas:
+        return False
+    escenas[0]["toma"] = max(buenas, key=lambda t: (_de_tema(t, raices), len(MOVIDAS & set(t.get("etiquetas") or [])),
+                                                    -int(t.get("usos") or 0)))["id"]
+    g["tomas_usadas"] = sorted({e["toma"] for e in escenas})
+    return True
+
+
 # El 17 dic los jueces suspendieron vídeos porque la voz leía notas del guion («toma uno», «en esta toma», «tres: aquí
 # se ve») y repetía frases al final: la voz leía «narracion» tal cual la escribió la IA, que a veces no era lo mismo que
 # los textos de las escenas (y entonces cada plano salía con la frase de otro). Ahora la voz es justo la suma de los
@@ -677,6 +706,8 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
             ultimo = f"\n\nEl intento anterior no valía ({e}). Corrígelo y devuelve el JSON entero."
     else:
         raise gemini.SinIA("el guion con tomas no ha salido con la forma pedida")
+    if not versus:
+        _primera_toma(g, lista)
     from bots.central import montador
     g["texto_pantalla"] = " ".join(montador.sin_colgar(str(g.get("texto_pantalla") or "").split()[:4 if versus else 5]))
     g["titulo"] = str(g["titulo"]).strip()[:100]

@@ -34,6 +34,7 @@ from bots.juzgado import espera as sala_espera  # noqa: E402
 from bots.juzgado import juez_guardia, jurado, sala_ideas, tribunal  # noqa: E402
 from bots.coliseo import coliseo  # noqa: E402
 from bots.central import obras  # noqa: E402
+from bots.estudio import archivero_mapas  # noqa: E402
 from bots.estudio import estudio as estudio_animacion  # noqa: E402
 import voz as locutor  # noqa: E402  (herramientas/voz.py)
 
@@ -65,6 +66,20 @@ def _apuntar_tomas(g):
     if g.get("tomas_usadas"):
         try:
             videoteca.apuntar_usos(g["tomas_usadas"])
+        except Exception:
+            pass
+
+
+def _serie(g):
+    """El país y la parte de un vídeo de mapas, para apuntarlos en el turno (su título no lleva «(Parte N)»)."""
+    return {k: g[k] for k in ("pais", "parte") if g.get("formato") == "bolas" and g.get(k)}
+
+
+def _apuntar_parte(g, resumen):
+    """La parte ya subida (o en la cola) no vuelve a tocar. Nunca para el turno."""
+    if _serie(g) and resumen.get("destino_resultado") in ("subido", "en_cola"):
+        try:
+            archivero_mapas.hecha(g)
         except Exception:
             pass
 
@@ -342,7 +357,13 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
     primera, lo juzga: aprobado → Coliseo y su destino de siempre; suspendido → fuera (o a arreglar, en el estudio).
     Devuelve True si el turno se acaba aquí; False si la cuenta puede hacer otro vídeo mientras tanto."""
     g = ficha["guion"]
+    if _serie(g):                          # los que se guardaron antes del 27 dic llevaban «(Parte N)» en el título
+        g["titulo"] = " ".join(archivero_mapas.PARTE.sub(" ", str(g.get("titulo") or "")).split())
     nota_suplente = ficha.get("nota", "-")
+    if _serie(g) and archivero_mapas.ya_subida(g):      # se guardaron dos veces la misma parte y la otra ya ha salido
+        paso("juez_guardia", "esa parte de la serie ya está subida: no se sube otra casi igual")
+        sala_espera.quitar(clave, ficha)
+        return False
     esperaba = "sin juzgar" if ficha.get("sin_juzgar") else f"con {nota_suplente}/100 del suplente"
 
     def sigue_esperando(motivo):
@@ -388,11 +409,12 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
          f"el juez de primera dice: {v['veredicto']} ({v.get('total', '-')}/100)")
     resumen.update(titulo=g.get("titulo"), veredicto=v["veredicto"], nota=v.get("total"), consejo=v.get("consejo"),
                    juicio=id_juicio, juicio_app=id_tribunal, segundos=round(segundos, 1), confirmacion=True,
-                   nota_suplente=ficha.get("nota"), version=version, formato=g.get("formato"))
+                   nota_suplente=ficha.get("nota"), version=version, formato=g.get("formato"), **_serie(g))
     estudio = bool(ficha.get("estudio"))
     if v["veredicto"] == "aprobado":
         g = _coliseo(clave, canal, g, v, paso, a, resumen)
         _destino(clave, canal, video, g, v, segundos, id_guion, cuadernos, ajustes, paso, a, resumen)
+        _apuntar_parte(g, resumen)
         if estudio:
             try:
                 estudio_animacion.apuntar(clave, g)
@@ -611,7 +633,7 @@ def _turno_estudio(clave, canal, cuadernos, nombres, trabajo, paso, resumen, a, 
              f"{v['veredicto']} ({v.get('total', '-')}/100)")
         resumen.update(titulo=g.get("titulo"), veredicto=v["veredicto"], nota=v.get("total"), consejo=v.get("consejo"),
                        juicio=id_juicio, juicio_app=id_tribunal, segundos=round(segundos, 1), intento=intento,
-                       formato=g.get("formato"), version=version)
+                       formato=g.get("formato"), version=version, **_serie(g))
         if v["veredicto"] == "aprobado" or a.prueba:
             arreglar = None
             _apuntar_arreglo(clave, aplazado, a, acepta_arreglo)
@@ -668,6 +690,7 @@ def _turno_estudio(clave, canal, cuadernos, nombres, trabajo, paso, resumen, a, 
         resumen["destino_resultado"] = "suspendido"
     elif canal.get("destino") != "parasubir":        # un canal de YouTube con un formato del estudio (p. ej. hipnótico)
         _destino(clave, canal, video, g, v, segundos, id_guion, cuadernos, ajustes, paso, a, resumen)
+        _apuntar_parte(g, resumen)
         estudio_animacion.apuntar(clave, g)
     else:
         ids = parasubir.dejar(clave, canal, video, g, segundos, v)
