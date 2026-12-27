@@ -498,6 +498,11 @@ comprobar(any("no habla de nada que se vea" in f for f in videoteca._fallos(
     dict(suelto, narracion="Así se hace un atraco"), {"tipo": "gta"}, False, solo6)),
     "y el Escritor tiene que cambiarla antes de dar el guion por bueno")
 
+primera = json.loads(json.dumps(dict(suelto, titulo="El coche imposible de GTA 6 #shorts")))
+comprobar(videoteca._primera_toma(primera, solo6) and primera["escenas"][0]["toma"] == "V6-coche",
+          "si el gancho enseña otra cosa, la primera toma se cambia por la que pega con el título")
+comprobar(not videoteca._primera_toma(primera, solo6), "y si ya pega, no se toca")
+
 # 6b. La voz no lee notas de montaje («se ve la ciudad de GTA 5», 19 dic) y no rompe frases normales
 comprobar(videoteca.limpiar_voz("Se ve la ciudad de GTA 5. aquí vemos el mar") == "La ciudad de GTA 5. El mar",
           "«se ve…» / «aquí vemos…» al empezar una frase se quitan")

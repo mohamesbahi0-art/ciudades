@@ -287,6 +287,18 @@ Arreglado: el vídeo se guarda en la Sala de espera con `sin_juzgar` (2 por cuen
 y lo juzga un juez de primera al empezar el siguiente turno en que lo haya. Nada sale sin su aprobado. La ronda sigue
 contando ese turno como «sin IA»: con dos seguidos, para hasta la siguiente.
 
+## «Parte 2» en el título de los vídeos de mapas (Taller, 27 dic)
+Señal: los jueces y el público dicen que «Parte 1/2» en el título frena a la gente (10 de los últimos 16 juicios), y el
+plan del Cerebro pedía quitarla mientras el estudio la volvía a poner. Arreglado: la parte ya no sale en el título; se
+lleva por dentro (`g["parte"]`, `pais`/`parte` en cada turno y `hechas` en `estado/mapas/series.json`, que se apunta al
+subir). Los títulos viejos con «(Parte N)» siguen valiendo; uno sin número cuenta como la parte siguiente de su país. Una
+parte que ya espera juez en la Sala de espera no se hace otra vez.
+
+## La primera imagen no tiene que ver con el título (Taller, 27 dic)
+Señal: consejos como «cambia el primer fotograma» en gta y curios («PERFIL CRIMINAL» sobre el suelo de un dormitorio). El
+Escritor tiene tres intentos para casar voz y toma, y el tercero valía aunque la primera no pegara. Arreglado:
+`videoteca._primera_toma` la cambia por la que mejor pega con el título o, si no hay, por una con movimiento.
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.
