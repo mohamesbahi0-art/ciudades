@@ -209,8 +209,8 @@ comprobar(momento["estado"] == "grabado" and momento["en_videoteca"] and momento
 estado = privado.leer(recolector.ESTADO, {})
 comprobar(set(estado["vistos"]) == {"gta6-pesca", "gta5-broll"}, "apunta los vídeos que ya ha mirado")
 # 2b. Sin vídeos nuevos, la segunda vuelta: los largos que dieron tomas se miran por otros 4 trozos (una sola vez)
-comprobar(recolector.segunda_vuelta(privado.leer(recolector.ESTADO, {})["vistos"]) == ["gta5-broll", "gta6-pesca"],
-          "la segunda vuelta empieza por el vídeo que más tomas dio")
+comprobar(recolector.segunda_vuelta(privado.leer(recolector.ESTADO, {})["vistos"]) == ["gta6-pesca", "gta5-broll"],
+          "la segunda vuelta empieza por el juego con menos tomas")
 recolector.LARGO_VUELTA = 100                   # el de prueba dura 200 s (y el de la pesca, 20: ese no vale)
 antes = len(videoteca.tomas())
 otra = recolector.recoger(maximo=5, paso=print)
@@ -222,6 +222,30 @@ comprobar(len(videoteca.tomas()) == antes + 4 and estado["vistos"]["gta5-broll"]
           and estado["vistos"]["gta6-pesca"]["vuelta2"]["resultado"] == "corto para otra vuelta",
           "guarda las tomas nuevas y apunta la segunda vuelta sin borrar la primera")
 comprobar(recolector.recoger(maximo=5, paso=print)["vistos"] == 0, "no vuelve a mirar los mismos")
+# 2c. En un vídeo de menos de 10 minutos, la segunda vuelta mira los huecos que dejó la primera, sin pisarla
+recolector.LARGO_VUELTA = 600
+for total in (95, 200, 300, 450, 599):
+    uno, dos = recolector.trozos_de(total), recolector.trozos_de(total, 2)
+    comprobar(all(a + d <= b + 0.01 or b + e <= a + 0.01 for a, d in dos for b, e in uno)
+              and all(a >= 0 and d >= recolector.HUECO_MINIMO and a + d <= total + 0.01 for a, d in dos)
+              and (dos or total < 300), f"los huecos de un vídeo de {total} s no pisan lo ya mirado ({dos})")
+comprobar(recolector.trozos_de(20, 2) == [], "uno que ya se vio entero no tiene segunda vuelta")
+corto = {"resultado": "hecho", "tomas": ["A-001"], "vuelta2": {"resultado": "corto para otra vuelta"}}
+comprobar(recolector.segunda_vuelta({"x": corto}) == ["x"]
+          and recolector.segunda_vuelta({"x": dict(corto, vuelta2=dict(corto["vuelta2"], huecos=True))}) == [],
+          "los que se saltaron por cortos tienen su segunda vuelta, una sola vez")
+# 2d. De un autor que ya dio buenas tomas de GTA 6 valen también los vídeos sin «GTA» en el título, si la IA ve GTA 6
+SIN_GTA = {"identifier": "pesca-policia", "title": "Police, Both Doors Open", "licenseurl": CC_BY, "creator": "Pescador"}
+DOCS += [SIN_GTA, dict(SIN_GTA, identifier="de-otro", creator="Otro")]
+encontrados = {d["identifier"]: d for d in recolector.buscar()}
+comprobar(encontrados.get("pesca-policia", {}).get("seguro") == "gta6" and "de-otro" not in encontrados,
+          "entra el del autor de fiar y no el de un desconocido")
+comprobar(any("creator" in p and "Pescador" in p for p in PEDIDOS) and any("publicdate" in p for p in PEDIDOS),
+          "busca por autor y también lo último subido")
+comprobar(recolector._guardar({}, VIDEOS["gta6-pesca"], 0, {"desde": 1, "hasta": 9, "juego": "gta5"},
+                              {"titulo": SIN_GTA["title"], "fuente": "x", "seguro": "gta6"}, TMP) is None,
+          "si la IA no ve GTA 6 en él, no se guarda nada")
+del DOCS[-2:]
 
 # 3. El momento sale en su Short solo
 plan, esperan = fabrica.planear(privado.ajustes(), privado.config(), fabrica.revisiones(privado.config()))

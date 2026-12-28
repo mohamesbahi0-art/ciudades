@@ -37,17 +37,22 @@ from bots.comun import almacen, gemini, privado  # noqa: E402
 ESTADO = os.path.join("estado", "clips", "recolector.json")
 AGENTE = {"User-Agent": "ciudades-recolector/1.0 (clips con licencia libre)"}
 # (las barras de las licencias confunden al buscador del archivo: se busca «creativecommons» y la licencia se mira aquí)
-CONSULTAS = ['"GTA 6"', '"GTA VI"', '"GTA 5"', '"GTA V"', '"Grand Theft Auto"']
+CONSULTAS = ['"GTA 6"', '"GTA6"', '"GTA VI"', '"GTA 5"', '"GTA V"', '"Grand Theft Auto"']
+# Se busca por lo más descargado y también por lo último subido: un vídeo nuevo casi no tiene descargas y no salía nunca
+ORDENES = {"downloads desc": 2, "publicdate desc": 1}            # orden: páginas de 100
+TOMAS_DE_FIAR = 3                  # un autor con tantas tomas de GTA 6 buenas: valen también sus vídeos sin «GTA» en el título
 FUERA = re.compile(r"leak|filtra|s[ıi]zd[ıi]r|trailer|tr[áa]iler|podcast|fridman|reacci|reaction|minecraft|roblox|"
                    r"san andreas|stories|gta\s*(2|3|iv|4)\b|london 1969|advert|anuncio", re.I)
 MUESTRA, MUESTRAS = 60, 4          # cuánto mira la IA de cada vídeo largo (en trozos)
 TOMAS_POR_VIDEO = 5
+TOMAS_GTA6 = 10                    # de GTA 6 hay muy pocos vídeos libres: de cada uno se aprovecha más
 NOTA_MOMENTO, CALIDAD_TOMA = 90, 80
 # Segunda vuelta: la primera vez solo se miran 4 trozos de 60 s de cada vídeo. Cuando ya no quedan vídeos nuevos en el
 # archivo (15 dic: 95 vistos y 0 pendientes; GTA 6 se quedaba en 51 tomas y los vídeos repetían la misma), los largos que
 # ya dieron tomas buenas se miran otra vez por otros 4 trozos que no pisan los primeros.
 TROZOS = {1: (0.15, 0.4, 0.65, 0.88), 2: (0.04, 0.27, 0.52, 0.77)}
-LARGO_VUELTA = 600                 # solo los de 10 min o más: así los trozos de la segunda vuelta no repiten los primeros
+LARGO_VUELTA = 600                 # desde 10 min, esos otros 4 trozos no pisan los primeros; en los más cortos, los huecos
+HUECO_MINIMO = 15                  # segundos sin mirar que tiene que tener un hueco para que valga la pena
 TOPE_VIDEOTECA = 600               # con tantas tomas ya hay para muchos vídeos: deja de recoger (la estantería no crece sin fin)
 
 VER = """Eres el Recolector de clips de una fábrica de Shorts de GTA. Este es un trozo de {segundos} segundos de un vídeo
@@ -138,24 +143,51 @@ def _estado():
     return privado.leer(ESTADO, {}) or {}
 
 
-def buscar(paginas=2):
-    """Los vídeos de GTA con licencia que vale, sin los que no convienen (filtraciones, tráileres, charlas...)."""
+def _autores_de_fiar():
+    """Los autores (con nombre) que ya han dado varias tomas de GTA 6."""
+    cuenta = {}
+    for t in videoteca.tomas():
+        if t.get("juego") == "gta6" and t.get("origen") == "archive.org" and t.get("creador") not in (None, "", "?", ANONIMO):
+            cuenta[t["creador"]] = cuenta.get(t["creador"], 0) + 1
+    return {a for a, n in cuenta.items() if n >= TOMAS_DE_FIAR}
+
+
+def _autor(doc):
+    a = doc.get("creator")
+    return str((a[0] if a else "") if isinstance(a, list) else a or "").strip()[:80]
+
+
+def buscar():
+    """Los vídeos de GTA con licencia que vale, sin los que no convienen (filtraciones, tráileres, charlas...). De los
+    autores de fiar entran también los que no dicen «GTA» en el título (28 dic: «Key Lento Police», «The GPS Said Turn
+    Right»… eran GTA 6 y se quedaban fuera); van marcados con `seguro` y solo valen si la IA ve GTA 6 en ellos."""
+    fiar = _autores_de_fiar()
     docs, vistos = [], set()
-    for consulta in CONSULTAS:
-        for pagina in range(1, paginas + 1):
-            url = "https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(
-                {"q": f"({consulta}) AND mediatype:movies AND licenseurl:*creativecommons*",
-                 "fl[]": ["identifier", "title", "licenseurl", "creator", "downloads"], "rows": 100, "page": pagina,
-                 "sort[]": "downloads desc", "output": "json"}, doseq=True)
-            lote = _pedir(url).get("response", {}).get("docs", [])
-            for d in lote:
-                if d.get("identifier") and d["identifier"] not in vistos:
-                    vistos.add(d["identifier"])
-                    docs.append(d)
-            if len(lote) < 100:
-                break
-    return [d for d in docs if licencia(d.get("licenseurl")) and not FUERA.search(f"{d.get('title') or ''} {d.get('identifier') or ''}")
-            and re.search(r"\bGTA|grand theft auto", str(d.get("title") or ""), re.I)]
+    for consulta in CONSULTAS + ['creator:"%s"' % a.replace('"', " ") for a in sorted(fiar)]:
+        for orden, paginas in ORDENES.items():
+            for pagina in range(1, paginas + 1):
+                url = "https://archive.org/advancedsearch.php?" + urllib.parse.urlencode(
+                    {"q": f"({consulta}) AND mediatype:movies AND licenseurl:*creativecommons*",
+                     "fl[]": ["identifier", "title", "licenseurl", "creator", "downloads"], "rows": 100, "page": pagina,
+                     "sort[]": orden, "output": "json"}, doseq=True)
+                lote = _pedir(url).get("response", {}).get("docs", [])
+                for d in lote:
+                    if d.get("identifier") and d["identifier"] not in vistos:
+                        vistos.add(d["identifier"])
+                        docs.append(d)
+                if len(lote) < 100:
+                    break
+    valen = []
+    for d in docs:
+        texto = f"{d.get('title') or ''} {d.get('identifier') or ''}"
+        if not licencia(d.get("licenseurl")) or FUERA.search(texto):
+            continue
+        if re.search(r"\bGTA|grand theft auto", str(d.get("title") or ""), re.I):
+            valen.append(d)
+        elif _autor(d) in fiar:
+            valen.append(dict(d, seguro="gta6"))
+    # primero los de GTA 6 (son los que faltan); entre iguales, el orden del buscador
+    return sorted(valen, key=lambda d: (d.get("seguro") or _juego_claro(f"{d.get('title')} {d['identifier']}")) != "gta6")
 
 
 def elegir_archivo(meta):
@@ -201,6 +233,9 @@ def _guardar(estado, url, inicio, x, origen, tmp, momento=False):
     # en cada toma: la IA etiquetó 11 tomas de GTA 6 como GTA 5 y el versus comparaba GTA 6 contra GTA 6 (26 nov)
     claro = _juego_claro(f"{origen.get('titulo', '')} {origen.get('fuente', '')}")
     dice_ia = x.get("juego") if x.get("juego") in videoteca.JUEGOS else None
+    if not claro and origen.get("seguro") and dice_ia != origen["seguro"]:
+        _portero("descarta", {"motivo": "el título no dice el juego y la IA no ve GTA 6", "origen": "archive.org"})
+        return None
     if claro and dice_ia and claro != dice_ia:
         # el título y la IA no dicen lo mismo (p. ej. un título gancho «GTA 6» con imágenes de GTA 5): mejor sin toma
         _portero("descarta", {"motivo": "el título y lo que se ve no dicen el mismo juego", "origen": "archive.org"})
@@ -238,6 +273,22 @@ def _guardar(estado, url, inicio, x, origen, tmp, momento=False):
     return nuevo
 
 
+def trozos_de(total, vuelta=1):
+    """Qué trozos (inicio, segundos) mira la IA. Vuelta 1: 4 de 60 s repartidos (el vídeo entero si es corto). Vuelta 2:
+    otros 4 en los largos y, en los demás, los huecos que dejó la primera (28 dic: los de GTA 6 duran menos de 10 min y
+    nunca tenían segunda vuelta)."""
+    if total <= MUESTRA * 1.5:
+        return [(0.0, total)] if vuelta == 1 else []
+    if vuelta == 1 or total >= LARGO_VUELTA:
+        return [(min(total * f, total - MUESTRA), MUESTRA) for f in TROZOS[vuelta]][:MUESTRAS]
+    huecos, fin = [], 0.0
+    for inicio, dur in trozos_de(total) + [(total, 0)]:
+        if inicio - fin >= HUECO_MINIMO:
+            huecos.append((fin, min(inicio - fin, MUESTRA)))
+        fin = max(fin, inicio + dur)
+    return sorted(sorted(huecos, key=lambda h: -h[1])[:MUESTRAS])
+
+
 def recoger_video(doc, estado, tmp, paso=print, vuelta=1):
     ident = doc["identifier"]
     meta = _pedir(f"https://archive.org/metadata/{ident}")
@@ -248,7 +299,8 @@ def recoger_video(doc, estado, tmp, paso=print, vuelta=1):
     total = _segundos_de(archivo.get("length")) or clips._segundos(url)
     if total < 6:
         return {"resultado": "demasiado corto"}
-    if vuelta > 1 and total < LARGO_VUELTA:
+    trozos = trozos_de(total, vuelta)
+    if not trozos:
         return {"resultado": "corto para otra vuelta"}
     info = meta.get("metadata") or {}
     creador = info.get("creator") or doc.get("creator") or info.get("uploader") or "?"
@@ -262,11 +314,9 @@ def recoger_video(doc, estado, tmp, paso=print, vuelta=1):
     origen = {"creador": str(creador)[:80], "licencia": lic, "titulo": titulo,
               "enlace": info.get("originalurl") or f"https://archive.org/details/{ident}",
               "fuente": f"https://archive.org/details/{ident}",
-              "juego": videoteca.juego_de({"titulo_original": titulo})}
-    if total <= MUESTRA * 1.5:
-        trozos = [(0.0, total)]
-    else:
-        trozos = [(min(total * f, total - MUESTRA), MUESTRA) for f in TROZOS[vuelta]][:MUESTRAS]
+              "juego": videoteca.juego_de({"titulo_original": titulo}), "seguro": doc.get("seguro")}
+    es_gta6 = "gta6" in (doc.get("seguro"), _juego_claro(f"{titulo} {ident}"))
+    tope = TOMAS_GTA6 if es_gta6 else TOMAS_POR_VIDEO
     hecho = {"tomas": [], "momentos": []}
     for k, (inicio, dur) in enumerate(trozos):
         muestra = os.path.join(tmp, f"muestra{k}.mp4")
@@ -283,7 +333,7 @@ def recoger_video(doc, estado, tmp, paso=print, vuelta=1):
         if v.get("juego_principal") == "otro":
             break                                        # no es de GTA 5 ni de GTA 6
         for t in sorted(v.get("tomas") or [], key=lambda t: -_num(t.get("calidad"))):
-            if len(hecho["tomas"]) >= TOMAS_POR_VIDEO:
+            if len(hecho["tomas"]) >= tope:
                 break
             if _num(t.get("calidad")) >= CALIDAD_TOMA:
                 nuevo = _guardar(estado, url, inicio, t, origen, tmp)
@@ -300,13 +350,22 @@ def recoger_video(doc, estado, tmp, paso=print, vuelta=1):
 
 def segunda_vuelta(vistos):
     """Los vídeos ya mirados que dieron alguna toma y todavía no han tenido su segunda vuelta (o falló menos de 3 veces),
-    primero los que más dieron."""
+    primero los del juego con menos tomas y, entre ellos, los que más dieron. Los que se saltaron por cortos antes de
+    mirar los huecos (28 dic) la tienen ahora."""
     def pendiente(v):
         v2 = v.get("vuelta2")
-        return not v2 or (v2.get("resultado") == "error" and int(v2.get("fallos") or 0) < 3)
+        return (not v2 or (v2.get("resultado") == "error" and int(v2.get("fallos") or 0) < 3)
+                or (v2.get("resultado") == "corto para otra vuelta" and not v2.get("huecos")))
+    lista = videoteca.tomas()
+    juego = {t["id"]: t.get("juego") for t in lista}
+    cuantas = {j: sum(1 for t in lista if t.get("juego") == j) for j in videoteca.JUEGOS}
+
+    def orden(x):
+        ids = (x[1].get("tomas") or []) + (x[1].get("momentos") or [])
+        return min((cuantas.get(juego.get(i), len(lista)) for i in ids), default=len(lista)), -len(ids)
     buenos = [(i, v) for i, v in vistos.items() if v.get("resultado") == "hecho"
               and (v.get("tomas") or v.get("momentos")) and pendiente(v)]
-    return [i for i, v in sorted(buenos, key=lambda x: -(len(x[1].get("tomas") or []) + len(x[1].get("momentos") or [])))]
+    return [i for i, v in sorted(buenos, key=orden)]
 
 
 def recoger(maximo=5, paso=print):
@@ -346,7 +405,7 @@ def recoger(maximo=5, paso=print):
             vistos[ident] = dict(r, fecha=privado.ahora())
             primeros += 1
         else:                                   # la primera vuelta se queda como estaba
-            vistos[ident]["vuelta2"] = dict(r, fecha=privado.ahora())
+            vistos[ident]["vuelta2"] = dict(r, fecha=privado.ahora(), huecos=True)
         traidas["vistos"] += 1
         traidas["tomas"] += len(r.get("tomas") or [])
         traidas["momentos"] += len(r.get("momentos") or [])
@@ -354,6 +413,11 @@ def recoger(maximo=5, paso=print):
         paso(f"recolector: un vídeo mirado{' otra vez' if vuelta > 1 else ''} ({r['resultado']}): "
              f"{len(r.get('tomas') or [])} tomas y "
              f"{len(r.get('momentos') or [])} momentos")
+    if traidas["tomas"] or traidas["momentos"]:
+        try:                                    # sin el logo fijo de su autor antes de que las use ningún vídeo
+            videoteca.repasar_marcas(paso, maximo=60)
+        except Exception as e:
+            paso(f"recolector: no ha podido repasar los logos ({type(e).__name__})")
     estado["ultimo"] = privado.ahora()
     estado["pendientes"] = max(0, len(nuevos) - primeros)
     estado["segunda_vuelta"] = len(segunda_vuelta(vistos))

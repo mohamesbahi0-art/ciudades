@@ -299,6 +299,15 @@ Señal: consejos como «cambia el primer fotograma» en gta y curios («PERFIL C
 Escritor tiene tres intentos para casar voz y toma, y el tercero valía aunque la primera no pegara. Arreglado:
 `videoteca._primera_toma` la cambia por la que mejor pega con el título o, si no hay, por una con movimiento.
 
+## Los canales de clips repiten siempre las mismas tomas de GTA 6 (Taller, 28 dic)
+Señal: `estado/clips/recolector.json` con `pendientes: 0` y `segunda_vuelta: 0` durante semanas, sin tomas nuevas de
+`gta6` en `videoteca.json` (52 desde noviembre, casi todas de agua y barcos, usadas de 5 a 10 veces) y consejos de los
+jueces como «la imagen no pega con lo que dice la voz». Eran tres cosas: el Recolector solo miraba lo más descargado (lo
+recién subido no salía) y solo títulos con «GTA»; los vídeos de menos de 10 minutos nunca tenían segunda vuelta; y de
+cada vídeo se quedaba con 5 tomas. Arreglado: busca también lo último subido y por los autores que ya dieron buenas tomas
+de GTA 6 (si el título no dice el juego, la IA tiene que ver GTA 6), los cortos se miran por los huecos que quedaron sin
+ver y de cada vídeo de GTA 6 salen hasta 10. Si vuelve a pararse, es que no hay más vídeos libres en el archivo.
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.
