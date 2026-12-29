@@ -308,6 +308,21 @@ cada vídeo se quedaba con 5 tomas. Arreglado: busca también lo último subido 
 de GTA 6 (si el título no dice el juego, la IA tiene que ver GTA 6), los cortos se miran por los huecos que quedaron sin
 ver y de cada vídeo de GTA 6 salen hasta 10. Si vuelve a pararse, es que no hay más vídeos libres en el archivo.
 
+## El Juzgado suspende vídeos buenos por cosas que no son verdad (Taller, 29 dic)
+Señal: vídeos con 90 o más «suspendidos» por «pantalla negra en el fotograma 8» (solo hay 7), o un fiscal que pide «el 95
+que exige hoy el dueño» cuando la escalera dice 90. Eran dos cosas: a los jueces suplentes que admiten una sola imagen les
+llegan los 7 fotogramas en una hoja de 8 casillas y la que sobraba iba en negro; y los abogados solo leían una lección de
+noviembre con la escalera antigua (95 el 23 dic). Arreglado: la casilla vacía va en gris, tachada y explicada
+(`cadena._mosaicos`), y a los abogados se les dice la nota mínima de hoy (`tribunal.nota_hoy`). La nota mínima no se ha
+tocado. Si el dueño cambia la escalera, poner al día también esa lección en los cuadernos.
+
+## «IndexError» del Escritor en el versus (Taller, 29 dic)
+Señal: turno de versus con «list index out of range» en `cuadrar_veredicto`. Causa: el guion traía «gana» en dos escenas de
+la misma ronda, el marcador sumaba más de 3 puntos y no había palabra para decirlo. Arreglado: cada ronda da un solo punto.
+
+## «El Reportero no ha encontrado ninguna fuente hoy»
+Google Noticias a ratos contesta con error a todo (27 dic). No es un fallo del programa: el turno siguiente sale bien.
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.

@@ -548,6 +548,15 @@ videoteca.cuadrar_veredicto(_esc)
 comprobar(_esc[3]["gana"] == "gta5" and _esc[4]["texto"] == "¡Gana GTA cinco!" and _esc[5]["texto"] == "GTA cinco gana dos a uno."
           and _esc[6]["texto"] == "¿GTA cinco o seis?" and videoteca.cuadrar_veredicto(_esc) == [],
           f"el veredicto se cuadra también en la penúltima escena, y el ganador dicho en una suelta cuenta ({_esc[5]['texto']})")
+_esc = [{"texto": "Coches.", "rotulo": "RONDA 1: COCHES", "gana": "gta6"}, {"texto": "¡Gana GTA seis!", "rotulo": "RONDA 1: COCHES",
+        "gana": "gta6"}, {"texto": "Agua.", "rotulo": "RONDA 2: AGUA", "gana": "gta6"}, {"texto": "Olas.", "rotulo": "RONDA 2: AGUA",
+        "gana": "gta6"}, {"texto": "Policía.", "rotulo": "RONDA 3: POLICÍA", "gana": "gta5"}, {"texto": "GTA cinco gana tres a cero."}]
+videoteca.cuadrar_veredicto(_esc)
+comprobar(videoteca.marcador(_esc)[-1] == (1, 2) and "gana" not in _esc[0] and _esc[-1]["texto"] == "GTA seis gana dos a uno.",
+          f"una ronda contada en dos escenas da un solo punto ({_esc[-1]['texto']})")
+_esc = [{"texto": f"Cosa {n}.", "gana": "gta6"} for n in range(5)] + [{"texto": "GTA cinco gana."}]
+videoteca.cuadrar_veredicto(_esc)
+comprobar(_esc[-1]["texto"] == "GTA seis gana cinco a cero.", "con más de 3 rondas el turno no se cae")
 from bots.central import montador as _mont  # noqa: E402
 _g = _mont._gancho("3 vehículos no convencionales junto al mar", lineas_max=2).split("\n")
 comprobar(len(_g) == 2 and _g[-1].split()[-1] not in ("JUNTO", "AL", "DE") and _mont.recortar("RONDA 3: LOS COCHES DE LA POLICÍA", 28)

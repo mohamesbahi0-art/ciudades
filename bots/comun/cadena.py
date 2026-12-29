@@ -290,6 +290,9 @@ def _json(texto):
     return json.loads(t[ini:fin + 1])
 
 
+HUECO = (170, 170, 170)
+
+
 def _mosaicos(rutas, cuantos):
     """Junta las imágenes en `cuantos` mosaicos numerados (para los servicios que admiten pocas por pregunta)."""
     from PIL import Image, ImageDraw
@@ -307,13 +310,19 @@ def _mosaicos(rutas, cuantos):
                 im.thumbnail((432, 768))
                 celdas.append(im.copy())
         ancho, alto = max(c.width for c in celdas), max(c.height for c in celdas)
-        hoja = Image.new("RGB", (columnas * ancho, filas * alto), (0, 0, 0))
+        # el hueco que sobra (7 fotos en una hoja de 8) va en gris y tachado: en negro, el juez suplente lo tomaba por un
+        # «fotograma 8 con pantalla negra» y suspendía vídeos buenos (28 dic, dos de mapas con 91 y 90)
+        hoja = Image.new("RGB", (columnas * ancho, filas * alto), HUECO)
         lapiz = ImageDraw.Draw(hoja)
         for j, celda in enumerate(celdas):
             x, y = (j % columnas) * ancho, (j // columnas) * alto
             hoja.paste(celda, (x, y))
             lapiz.rectangle([x, y, x + 46, y + 40], fill=(0, 0, 0))
             lapiz.text((x + 12, y + 8), str(i + j + 1), fill=(255, 255, 255))
+        for j in range(len(celdas), columnas * filas):
+            x, y = (j % columnas) * ancho, (j // columnas) * alto
+            lapiz.line([x, y, x + ancho, y + alto], fill=(90, 90, 90), width=4)
+            lapiz.line([x + ancho, y, x, y + alto], fill=(90, 90, 90), width=4)
         b = io.BytesIO()
         hoja.save(b, "JPEG", quality=80)
         hojas.append(b.getvalue())
@@ -397,8 +406,8 @@ def _cuerpo(servicio, modelo, texto, imagenes, json_salida, temperatura, sencill
     if imagenes:
         fotos, juntas = _fotos(servicio, imagenes)
         if juntas:
-            texto = ("(Las imágenes van juntas en un mosaico: cada una lleva su número arriba a la izquierda, en orden.)\n"
-                     + texto)
+            texto = (f"(Las {len(imagenes)} imágenes van juntas en un mosaico: cada una lleva su número arriba a la "
+                     "izquierda, en orden. Una casilla gris tachada y sin número está vacía: no es del vídeo.)\n" + texto)
         if s.get("tokens_minuto"):
             salida = min(salida, 2000)
         contenido = [{"type": "text", "text": texto}]
