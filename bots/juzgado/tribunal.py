@@ -48,6 +48,7 @@ Pruebas del detective Paco Lupa (para la defensa) y de la detective Elena Rastro
 
 Lo que ha aprendido el Juzgado (lo del dueño manda):
 {lecciones}
+{nota_hoy}
 
 Escribe los dos alegatos, cortos y con argumentos concretos (usa las pruebas, no te inventes cifras):
 - la letrada Sofía Vargas defiende que el vídeo va a funcionar;
@@ -116,6 +117,13 @@ def exigencia(canal):
         return ""
     return (f"OJO: esta cuenta solo publica vídeos de {m} o más sobre 100. Sé muy exigente: {m} es un vídeo excelente, que "
             "la gente vería entero y compartiría. Si es «correcto» o «está bien», no llega: ponle menos de 80 y di qué falta.")
+
+
+def nota_hoy(canal):
+    """La nota que hace falta HOY, dicha a los abogados: con una lección vieja, el fiscal pedía «el 95 que exige hoy el
+    dueño» cuando la escalera decía 90, y los jueces bajaban la nota por eso."""
+    return (f"La nota mínima para publicar hoy es {minima(canal)}. Es la única que vale: si arriba sale otra cifra o una "
+            "fecha para subirla, es antigua y no cuenta. No pidas más nota que esa.")
 
 
 def _sentenciar(sala, alegatos, fallos, canal, guion, medidas, gente):
@@ -221,7 +229,7 @@ def juzgar(video, guion, canal, lecciones, carpeta, audio=None, prueba=False, co
                             temperatura=0.3, audio=audio, solo_primera=solo_primera)
     try:
         alegatos = ia.preguntar(ABOGADOS.format(narracion=guion["narracion"], pruebas=_pruebas(clave, canal) + del_publico,
-                                                lecciones=lecciones, **comun), papel="juez", imagenes=imagenes,
+                                                lecciones=lecciones, nota_hoy=nota_hoy(canal), **comun), papel="juez", imagenes=imagenes,
                                 solo_bueno=True, temperatura=0.5, audio=audio, solo_primera=confirmar)
         sala = la_sala(alegatos, confirmar)
         if not isinstance(alegatos, dict) or not isinstance(sala, dict):

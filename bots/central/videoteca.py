@@ -393,7 +393,7 @@ def veredicto(escenas):
 # ronda (si nombra un solo ganador, «gana» se pone igual) y la frase del veredicto final se rehace con el marcador.
 _NUMEROS = {"cero": "0", "uno": "1", "una": "1", "dos": "2", "tres": "3", "cinco": "5", "seis": "6"}
 _NOMBRE_VOZ = {"gta5": "GTA cinco", "gta6": "GTA seis"}
-_CIFRA_VOZ = ["cero", "uno", "dos", "tres"]
+_CIFRA_VOZ = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"]
 _GANA_DESPUES = re.compile(r"\bgta\s*([56])\s*(?:te\s+)?(?:gana|se\s+(?:la\s+|lo\s+)?lleva|vence|arrasa|domina|triunfa)\b")
 _GANA_ANTES = re.compile(r"\b(?:gana|ganador(?:a)?:?|punto\s+para|victoria\s+(?:para|de)|se\s+la\s+lleva|vence)\s+"
                          r"(?:el\s+|la\s+)?gta\s*([56])\b")
@@ -473,6 +473,16 @@ def cuadrar_veredicto(escenas):
             continue
         cambios.append(f"ronda de la escena {n + 1}: gana {dicho} (lo dice la voz en una escena suelta)")
         (con_gana[-1] if con_gana else e)["gana"] = dicho
+    # 28 dic: «gana» repetido en dos escenas de la misma ronda sumaba dos puntos (marcador de 4 con 3 rondas, y el turno
+    # se caía al decirlo). Cada ronda da un punto: se queda la escena donde la voz lo dice o, si no, la última.
+    for ronda in sorted({_ronda(e) for e in escenas if _ronda(e) and e.get("gana")}):
+        con_gana = [e for e in escenas if _ronda(e) == ronda and e.get("gana")]
+        if len(con_gana) > 1:
+            buena = next((e for e in reversed(con_gana) if ganador_dicho(e["texto"]) == e["gana"]), con_gana[-1])
+            for e in con_gana:
+                if e is not buena:
+                    e.pop("gana")
+            cambios.append(f"ronda {ronda}: contaba {len(con_gana)} veces y ahora una ({buena['gana']})")
     if any(e.get("gana") for e in escenas):
         for n, (e, cuenta) in enumerate(zip(escenas[:-1], marcador(escenas))):
             if (cifra := _resultado_dicho(e["texto"])) and cifra != (max(cuenta), min(cuenta)):

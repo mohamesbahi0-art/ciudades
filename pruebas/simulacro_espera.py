@@ -340,5 +340,10 @@ codigo, t10 = un_turno([60])
 comprobar("y si el juez de primera no lo aprueba, no sale", codigo == 0 and t10.get("destino_resultado") == "suspendido"
           and espera.cuantos(CLAVE) == 0)
 
+m = tribunal.minima({"clave": CLAVE})
+comprobar("los abogados saben la nota mínima de hoy, aunque una lección vieja diga otra",
+          f"hoy es {m}." in tribunal.nota_hoy({"clave": CLAVE}) and "{nota_hoy}" in tribunal.ABOGADOS
+          and "hoy es 77." in tribunal.nota_hoy({"clave": CLAVE, "nota_minima": 77}))
+
 print("Simulacro de la Sala de espera: " + ("todo bien" if not FALLOS else f"{FALLOS} fallo(s)"))
 sys.exit(1 if FALLOS else 0)

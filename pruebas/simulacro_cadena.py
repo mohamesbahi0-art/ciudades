@@ -221,6 +221,11 @@ r, quien = cadena.preguntar("mira", imagenes=fotos)
 contenido = vistos[-1]["messages"][0]["content"]
 comprobar("7 fotogramas para un servicio que admite 2: van en 2 mosaicos numerados, y se le avisa",
           quien == "dos" and sum(1 for x in contenido if x["type"] == "image_url") == 2 and "mosaico" in contenido[0]["text"])
+import io as _io  # noqa: E402
+hoja = Image.open(_io.BytesIO(cadena._mosaicos(fotos, 1)[0])).convert("RGB")      # como las pide el juez suplente: 7 en una de 8
+hueco = hoja.crop((hoja.width * 3 // 4 + 8, hoja.height // 2 + 8, hoja.width, hoja.height)).resize((1, 1))
+comprobar("la casilla que sobra no va en negro (parecía una pantalla negra del vídeo) y se le explica al juez",
+          min(hueco.getpixel((0, 0))) > 120 and "Las 7 imágenes" in contenido[0]["text"] and "vacía" in contenido[0]["text"])
 cadena.SERVICIOS["dos"].pop("max_imagenes")
 r, quien = cadena.preguntar("mira", imagenes=fotos)
 comprobar("y al que las admite todas le llegan las 7", sum(1 for x in vistos[-1]["messages"][0]["content"] if x["type"] == "image_url") == 7)
