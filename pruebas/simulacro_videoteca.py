@@ -557,6 +557,57 @@ comprobar(videoteca.marcador(_esc)[-1] == (1, 2) and "gana" not in _esc[0] and _
 _esc = [{"texto": f"Cosa {n}.", "gana": "gta6"} for n in range(5)] + [{"texto": "GTA cinco gana."}]
 videoteca.cuadrar_veredicto(_esc)
 comprobar(_esc[-1]["texto"] == "GTA seis gana cinco a cero.", "con más de 3 rondas el turno no se cae")
+# 30 dic: la voz anuncia cada punto y el resultado, sin notas del guion en pantalla ni títulos que no dicen nada
+_esc = [{"texto": "¿Quién roba más rápido?", "rotulo": "GANCHO", "gana": "gta5"},
+        {"texto": "GTA cinco apunta con el arma.", "rotulo": "RONDA 1: ATRACO", "gana": "gta5"},
+        {"texto": "Con pañuelo en la cara.", "rotulo": "RONDA 2: CAJA"}, {"texto": "Gana GTA 6.", "rotulo": "RONDA 2: CAJA", "gana": "gta6"},
+        {"texto": "GTA cinco vuela la caja fuerte.", "rotulo": "RONDA 3: GOLPE", "gana": "gta5"},
+        {"texto": "¿Qué ronda le darías a GTA seis?", "rotulo": "MARCADOR 2-1"}]
+videoteca.completar_versus(_esc), videoteca.cuadrar_veredicto(_esc), videoteca.anunciar_puntos(_esc)
+comprobar("gana" not in _esc[0] and "rotulo" not in _esc[0] and "rotulo" not in _esc[5]
+          and _esc[1]["texto"] == "GTA cinco apunta con el arma. Gana GTA cinco." and _esc[3]["texto"] == "Gana GTA 6."
+          and _esc[5]["texto"] == "GTA cinco gana dos a uno. ¿Qué ronda le darías a GTA seis?"
+          and videoteca.anunciar_puntos(_esc) == [], f"la voz anuncia cada punto y el resultado una sola vez ({_esc[5]['texto']})")
+_esc = [{"texto": "¿Mar o río?", "gta5": "a", "gta6": "b"}, {"texto": "Gana GTA 6.", "gana": "gta6", "gta5": "a", "gta6": "b"},
+        {"texto": "Gana GTA 6.", "gana": "gta6", "gta5": "a", "gta6": "b"}]
+videoteca.anunciar_puntos(_esc)
+comprobar(len(_esc) == 4 and _esc[3]["texto"].startswith("GTA seis gana dos a cero.") and _esc[3]["gta5"] == "a",
+          "si acaba en la última ronda, se añade el veredicto")
+comprobar(videoteca.titulo_sin_tema("GTA 5 vs GTA 6 🚗💨 #shorts") and videoteca.titulo_sin_tema("GTA V contra GTA VI")
+          and not videoteca.titulo_sin_tema("GTA 5 vs GTA 6: ¿buceo real? #shorts"), "un título que no dice qué se compara no vale")
+
+
+def _guion_v(titulo, rondas=3):
+    esc = [{"texto": "¿Qué coche corre más?", "gta5": "x", "gta6": "x", "rotulo": ""}]
+    for n in range(rondas):
+        esc += [{"texto": "Ojo a los coches.", "rotulo": f"RONDA {n + 1}: COCHES"},
+                {"texto": f"Gana GTA {5 + n % 2}.", "rotulo": f"RONDA {n + 1}: COCHES", "gana": f"gta{5 + n % 2}"}]
+    return {"titulo": titulo, "texto_pantalla": "CARRERA DE COCHES", "narracion": "x", "escenas": esc + [{"texto": "¿Y tú?"}]}
+
+
+from bots.comun import ia as _ia0  # noqa: E402
+_antes, _cola = _ia0.preguntar, []
+
+
+def _de_cola(*a, **k):
+    x = _cola.pop(0)
+    if isinstance(x, Exception):
+        raise x
+    return x
+
+
+_ia0.preguntar = _de_cola
+_v = {"clave": "versus", "tipo": "versus", "nombre": "x"}
+_cola[:] = [_guion_v("GTA 5 vs GTA 6 🚗 #shorts"), _guion_v("GTA 5 vs GTA 6: coches", 2), {"escenas": []}]
+_g = videoteca.guionizar(_v, muchas)
+comprobar(sum(1 for e in _g["escenas"] if e.get("gana")) == 3 and _g["titulo"] == "GTA 5 vs GTA 6: carrera de coches 🚗 #shorts",
+          f"si ningún intento sale perfecto se queda el mejor, no el último, y el título dice el tema ({_g['titulo']})")
+_cola[:] = [_guion_v("GTA 5 vs GTA 6 🚗 #shorts"), gemini.SinIA("sin cupo")]
+comprobar(len(videoteca.guionizar(_v, muchas)["escenas"]) == 8, "si la IA se calla a medias, vale el guion que ya había")
+_ia0.preguntar = _antes
+from bots.juzgado import publico as _pub  # noqa: E402
+_f = _pub.en_palabras({"personas": 100, "paran": 100, "pasan_3s": 60, "mitad": 50, "final": 40, "comparten": 20})
+comprobar("paran" not in _f and "100 % es perfecto" in _f, "a los jueces se les dice claro que quedarse el 100 % es bueno")
 from bots.central import montador as _mont  # noqa: E402
 _g = _mont._gancho("3 vehículos no convencionales junto al mar", lineas_max=2).split("\n")
 comprobar(len(_g) == 2 and _g[-1].split()[-1] not in ("JUNTO", "AL", "DE") and _mont.recortar("RONDA 3: LOS COCHES DE LA POLICÍA", 28)

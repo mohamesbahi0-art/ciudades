@@ -320,6 +320,20 @@ tocado. Si el dueño cambia la escalera, poner al día también esa lección en 
 Señal: turno de versus con «list index out of range» en `cuadrar_veredicto`. Causa: el guion traía «gana» en dos escenas de
 la misma ronda, el marcador sumaba más de 3 puntos y no había palabra para decirlo. Arreglado: cada ronda da un solo punto.
 
+## El Juzgado cree que se va el 100 % del público (Taller, 30 dic)
+Señal: jueces suplentes (sobre todo groq) que suspenden diciendo «el 100 % detiene el vídeo en el primer segundo, no
+engancha», o consejos como «evita que el 100 % pare el dedo». El Cine decía «paran el dedo el 100 %», que es lo mejor que
+puede pasar, y lo entendían al revés (en unos 16 de los 118 juicios de groq desde el 24 dic). Arreglado: `publico.en_palabras` dice «se
+quedan a mirar» y que 100 % es perfecto. La nota mínima no se ha tocado.
+
+## El versus no cuenta bien el duelo (Taller, 30 dic)
+Señal: jueces que dicen que el marcador y la voz se contradicen (25 de los 104 versus desde el 22 dic), finales sin decir
+quién gana, «GANCHO» o «VEREDICTO» escritos en pantalla o títulos «GTA 5 vs GTA 6 🚗💨» a secas (0 aprobados de 36 desde el 10 dic).
+Arreglado en `videoteca.py`: el gancho no puntúa y se quitan esos rótulos (`completar_versus`), la voz anuncia cada punto y
+el resultado (`anunciar_puntos`) y el título dice qué se compara. Además, en gta, curios y versus, si ninguno de los 3
+intentos del Escritor sale perfecto se usa el que menos fallos tiene (antes, el último), y si la IA se calla a medias
+vale el guion que ya había.
+
 ## «El Reportero no ha encontrado ninguna fuente hoy»
 Google Noticias a ratos contesta con error a todo (27 dic). No es un fallo del programa: el turno siguiente sale bien.
 
