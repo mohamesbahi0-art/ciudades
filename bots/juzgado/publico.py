@@ -128,7 +128,9 @@ def en_palabras(p):
     """El resumen en una frase, para los jueces, los arreglos y la app."""
     if not p:
         return ""
-    return (f"Público de {p['personas']} espectadores distintos: paran el dedo el {p['paran']} %, pasan del segundo 3 el "
+    # 30 dic: con «paran el dedo el 100 %» los jueces suplentes entendían que se iba el 100 % y suspendían por eso
+    return (f"Público de {p['personas']} espectadores distintos: se quedan a mirar al empezar el {p['paran']} % (cuanto más "
+            f"alto, mejor: 100 % es perfecto, no es gente que se va), siguen después del segundo 3 el "
             f"{p['pasan_3s']} %, llegan a la mitad el {p['mitad']} % y lo ven entero el {p['final']} %; lo compartirían el "
             f"{p['comparten']} %. (Vara de medir: en un vídeo corto normal pasa del segundo 3 un 45-55 %; un 65 % es "
             f"bueno y un 75 % o más, excelente. Lo verían entero un 20-30 % en uno normal; 40 % o más es muy bueno.)"

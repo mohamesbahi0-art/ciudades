@@ -95,7 +95,8 @@ FORMATO_VERSUS = """- Es un GTA 5 contra GTA 6 en pantalla partida: arriba GTA 5
   comentarios).
 - «rotulo»: el nombre de la ronda, de 1 a 3 palabras («RONDA 1: AGUA»), igual en las dos escenas de la ronda.
 - Última escena (sin «gana»): el veredicto con el marcador que sale de tus rondas («GTA seis gana dos a uno») y una
-  pregunta corta para comentar («¿Qué ronda le darías a GTA cinco?»)."""
+  pregunta corta para comentar sobre el que pierde («¿Qué ronda le darías a GTA cinco?»).
+- El título dice QUÉ se compara («GTA 5 vs GTA 6: ¿quién atraca mejor?»), nunca «GTA 5 vs GTA 6» a secas."""
 ESCENA_VERSUS = ('{"texto": "las frases exactas que dice la voz en esta escena (10 palabras como mucho; sin notas: nada '
                  'de «toma 1» ni «se ve…»)", '
                  '"gta5": "código de una toma de GTA 5", "gta6": "código de una toma de GTA 6", '
@@ -507,6 +508,69 @@ def cuadrar_veredicto(escenas):
     return cambios
 
 
+# 30 dic: 1 de cada 4 versus suspendía porque el marcador y la voz no cuadraban: puntos que nadie anunciaba («GTA 5 o
+# GTA 6.» con «gana»), el gancho puntuando, finales sin decir quién gana y rótulos con el nombre de la parte («GANCHO»).
+_ROTULO_NOTA = re.compile(r"\s*(?:gancho|veredicto|marcador|final|cierre|intro|pregunta|escena)\b", re.I)
+
+
+def _frase_final(escenas):
+    a, b = marcador(escenas)[-1]
+    if a == b:
+        return f"Empate a {_CIFRA_VOZ[a]}."
+    return f"{_NOMBRE_VOZ['gta5' if a > b else 'gta6']} gana {_CIFRA_VOZ[max(a, b)]} a {_CIFRA_VOZ[min(a, b)]}."
+
+
+def completar_versus(escenas):
+    """Lo que falta para que se entienda el duelo: la voz anuncia cada punto y el resultado final, el gancho no puntúa y
+    en pantalla no salen notas del guion. Va antes de cuadrar_veredicto. Devuelve lo que ha cambiado."""
+    cambios = []
+    for n, e in enumerate(escenas):
+        if not _ronda(e) and _ROTULO_NOTA.match(str(e.get("rotulo") or "")):
+            cambios.append(f"rótulo de la escena {n + 1}: fuera «{e['rotulo']}»")
+            e.pop("rotulo")
+    puntuan = [e for e in escenas if e.get("gana")]
+    if len(puntuan) > 1 and escenas[0].get("gana") and not ganador_dicho(escenas[0]["texto"]):
+        escenas[0].pop("gana")
+        cambios.append("el gancho ya no puntúa")
+    return cambios
+
+
+def anunciar_puntos(escenas):
+    """Después de cuadrar: si la voz no dice quién gana una ronda o el duelo, se añade."""
+    cambios = []
+    for n, e in enumerate(escenas):
+        if not e.get("gana"):
+            continue
+        ronda = [x for x in escenas if _ronda(x) == _ronda(e)] if _ronda(e) else [e]
+        if any(ganador_dicho(x["texto"]) for x in ronda):
+            continue
+        if re.search(r"\bgana|\blleva\b|\bvence", _normal(e["texto"])) and "?" not in e["texto"]:
+            continue                                   # lo dice a su manera: mejor no decirlo dos veces
+        frase = "Empate." if e["gana"] == "empate" else f"Gana {_NOMBRE_VOZ[e['gana']]}."
+        e["texto"] = f"{e['texto'].rstrip(' .,;:')}{'' if e['texto'].rstrip()[-1:] in '?!' else '.'} {frase}"
+        e["anadidas"] = len(_palabras(frase))
+        cambios.append(f"escena {n + 1}: la voz anuncia el punto ({e['gana']})")
+    con_gana = [n for n, e in enumerate(escenas) if e.get("gana")]
+    if len(con_gana) < 2:
+        return cambios
+    cierre = escenas[con_gana[-1] + 1:]
+    if any(ganador_dicho(e["texto"]) or _resultado_dicho(e["texto"]) for e in cierre):
+        return cambios
+    frase = _frase_final(escenas)
+    if cierre:
+        cierre[-1].update(texto=f"{frase} {cierre[-1]['texto']}", anadidas=len(_palabras(frase)))
+    else:                                              # acababa en la última ronda, sin veredicto escrito ni dicho
+        escenas.append({"texto": f"{frase} ¿Estás de acuerdo?", "gta5": escenas[0]["gta5"], "gta6": escenas[0]["gta6"]})
+    cambios.append(f"la voz dice el resultado: «{frase}»")
+    return cambios
+
+
+def titulo_sin_tema(titulo):
+    """«GTA 5 vs GTA 6 🚗💨 #shorts»: no dice qué se compara (ninguno de los 36 así desde el 10 dic llegó a la nota)."""
+    t = re.sub(r"#\w+", " ", _cifras(titulo))
+    return not [p for p in _palabras(t) if p not in ("gta", "5", "6", "vs", "contra", "versus", "o", "y")]
+
+
 def _medidas(canal, versus):
     from bots.central import escritor
     return dict(VERSUS) if versus and not canal.get("segundos") else escritor.medidas(canal)
@@ -516,7 +580,8 @@ def _fallos(g, canal, versus, lista=None):
     """Lo que pide el Cerebro y se puede contar: si falla, el Escritor lo repite (con números) antes de darlo por bueno."""
     m, escenas, fallos = _medidas(canal, versus), g["escenas"], []
     tope = PALABRAS_ESCENA[versus]
-    largas = [n + 1 for n, e in enumerate(escenas) if len(_palabras(e["texto"])) > tope + 1]
+    largas = [n + 1 for n, e in enumerate(escenas)      # lo que añade anunciar_puntos no es culpa del Escritor
+              if len(_palabras(e["texto"])) - int(e.get("anadidas") or 0) > tope + 1]
     if largas:
         fallos.append(f"las escenas {largas} pasan de {tope} palabras de voz: pártelas o recórtalas")
     total = len(_palabras(g.get("narracion")))
@@ -537,6 +602,8 @@ def _fallos(g, canal, versus, lista=None):
                           "que una ronda la gane alguien")
         if re.match(r"\s*en gta\b", _normal(escenas[0]["texto"])):
             fallos.append("la voz empieza por «En GTA…»: tiene que empezar por la cosa que se compara")
+        if titulo_sin_tema(g.get("titulo")):
+            fallos.append("el título no dice qué se compara: nómbralo («GTA 5 vs GTA 6: ¿quién atraca mejor?»)")
     notas = [n + 1 for n, e in enumerate(escenas) if _NOTA_MONTAJE.search(e["texto"])]
     if notas:
         fallos.append(f"las escenas {notas} describen la toma como una nota de montaje («en esta imagen», «en este "
@@ -649,7 +716,7 @@ def _arreglar(g, lista, versus):
         if versus and e.get("gana") not in ("gta5", "gta6", "empate"):
             e.pop("gana", None)
     g["escenas"] = escenas
-    if versus and (cambios := cuadrar_veredicto(escenas)):
+    if versus and (cambios := completar_versus(escenas) + cuadrar_veredicto(escenas) + anunciar_puntos(escenas)):
         g["narracion"] = " ".join(e["texto"] for e in escenas)
         g["cuadrado"] = cambios
     g["tomas_usadas"] = sorted(set(usadas))
@@ -701,25 +768,38 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
         pantalla=("3 o 4 palabras: la cosa exacta que se compara" if versus
                   else "de 3 a 5 palabras que nombran la cosa que se ve en la primera toma"),
         **_medidas(canal, versus))
-    ultimo, intentos = "", 3
+    ultimo, intentos, mejor = "", 3, None
     for n in range(intentos):
-        g = ia.preguntar(texto + ultimo, papel="arreglo" if arreglar else "guionista")   # el arreglo, con su hucha
+        try:
+            g = ia.preguntar(texto + ultimo, papel="arreglo" if arreglar else "guionista")   # el arreglo, con su hucha
+        except gemini.SinIA:
+            if mejor:
+                break                            # ya hay un guion con la forma buena: no se pierde el turno
+            raise
         if isinstance(g, list) and g:
             g = g[0]
         try:
             g = _arreglar(g if isinstance(g, dict) else {}, lista, versus)
             fallos = _fallos(g, canal, versus, lista)
-            if fallos and n < intentos - 1:      # el último intento vale con la forma buena: mejor un vídeo que ninguno
-                raise ValueError("; ".join(fallos))
-            break
         except ValueError as e:
             ultimo = f"\n\nEl intento anterior no valía ({e}). Corrígelo y devuelve el JSON entero."
-    else:
+            continue
+        cojo = 3 if versus and sum(1 for e in g["escenas"] if e.get("gana")) != 3 else 0     # sin 3 rondas no hay duelo
+        if mejor is None or len(fallos) + cojo <= mejor[0]:      # si ninguno sale perfecto vale el que menos fallos
+            mejor = (len(fallos) + cojo, g)                      # tiene, no el último (mejor un vídeo que ninguno)
+        if not fallos:
+            break
+        ultimo = f"\n\nEl intento anterior no valía ({'; '.join(fallos)}). Corrígelo y devuelve el JSON entero."
+    if not mejor:
         raise gemini.SinIA("el guion con tomas no ha salido con la forma pedida")
+    g = mejor[1]
     if not versus:
         _primera_toma(g, lista)
     from bots.central import montador
     g["texto_pantalla"] = " ".join(montador.sin_colgar(str(g.get("texto_pantalla") or "").split()[:4 if versus else 5]))
+    if versus and titulo_sin_tema(g["titulo"]) and g["texto_pantalla"]:
+        emojis = "".join(re.findall(r"[^\w\s#:.,!?¡¿|-]", re.sub(r"#\w+", "", str(g["titulo"]))))
+        g["titulo"] = f"GTA 5 vs GTA 6: {g['texto_pantalla'].lower()} {emojis}".strip()
     g["titulo"] = str(g["titulo"]).strip()[:100]
     if "#shorts" not in g["titulo"].lower():
         g["titulo"] = f"{g['titulo'][:90]} #shorts"
