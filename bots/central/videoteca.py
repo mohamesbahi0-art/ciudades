@@ -93,6 +93,7 @@ FORMATO_VERSUS = """- Es un GTA 5 contra GTA 6 en pantalla partida: arriba GTA 5
   La segunda dice quién gana y lleva «gana»: "gta5", "gta6" o "empate". Solo la escena que cierra la ronda lleva «gana».
 - Sé justo: no puede ganar siempre el mismo si las tomas no lo enseñan. Si GTA 5 gana en algo concreto, dilo (eso trae
   comentarios).
+- Cada ronda enseña tomas DISTINTAS de las otras rondas, en los dos juegos: una toma repetida en dos rondas aburre.
 - «rotulo»: el nombre de la ronda, de 1 a 3 palabras («RONDA 1: AGUA»), igual en las dos escenas de la ronda.
 - Última escena (sin «gana»): el veredicto con el marcador que sale de tus rondas («GTA seis gana dos a uno») y una
   pregunta corta para comentar sobre el que pierde («¿Qué ronda le darías a GTA cinco?»).
@@ -604,6 +605,10 @@ def _fallos(g, canal, versus, lista=None):
             fallos.append("la voz empieza por «En GTA…»: tiene que empezar por la cosa que se compara")
         if titulo_sin_tema(g.get("titulo")):
             fallos.append("el título no dice qué se compara: nómbralo («GTA 5 vs GTA 6: ¿quién atraca mejor?»)")
+        repes = _repetidas(escenas)
+        if repes:
+            fallos.append(f"las tomas {sorted({i for _, _, i in repes})} salen en dos rondas distintas: cada ronda enseña "
+                          "otras tomas (y la voz habla de lo que se ve en ellas)")
     notas = [n + 1 for n, e in enumerate(escenas) if _NOTA_MONTAJE.search(e["texto"])]
     if notas:
         fallos.append(f"las escenas {notas} describen la toma como una nota de montaje («en esta imagen», «en este "
@@ -613,6 +618,52 @@ def _fallos(g, canal, versus, lista=None):
         fallos.append(f"en las escenas {sueltas} la voz no habla de nada que se vea en su toma: cambia la toma por una "
                       "que lo enseñe (mira lo que se ve en el catálogo) o habla de lo que pasa en ella")
     return fallos
+
+
+def _rondas(escenas):
+    """Las escenas de cada ronda del versus, juntas: [[1, 2], [3, 4], [5, 6]] (sin el gancho ni el final)."""
+    rondas, actual = [], []
+    for n in range(1, len(escenas) - 1):
+        actual.append(n)
+        if escenas[n].get("gana"):
+            rondas.append(actual)
+            actual = []
+    return rondas + ([actual] if actual else [])
+
+
+def _repetidas(escenas):
+    """[(ronda, juego, toma)] de las tomas que ya salieron en una ronda anterior. El gancho puede enseñar una de ellas."""
+    vistas, repes = set(), []
+    for escenas_ronda in _rondas(escenas):
+        suyas = {(j, escenas[n].get(j)) for n in escenas_ronda for j in ("gta5", "gta6")}
+        repes += [(escenas_ronda, j, i) for j, i in sorted(suyas, key=str) if (j, i) in vistas]
+        vistas |= suyas
+    return repes
+
+
+def _variar_rondas(g, lista):
+    """Si el Escritor agota sus intentos y dos rondas enseñan la misma toma (30 dic: la misma camioneta por el mismo puente
+    en el gancho, dos rondas y el final), se cambia por otra sin usar que pegue igual o mejor con lo que dice la voz. Si
+    no la hay, se queda: que la imagen pegue con la voz manda. Devuelve cuántas cambia."""
+    escenas, cambios = g.get("escenas") or [], 0
+    por_id = {t["id"]: t for t in lista}
+    sospecha = {i for i, x in vetadas().items() if float(x.get("puntos") or 0) > 0}
+    for escenas_ronda, juego, repe in _repetidas(escenas):
+        raices = _raices(" ".join(f"{escenas[n].get('rotulo') or ''} {escenas[n]['texto']}" for n in escenas_ronda))
+        usadas = {e.get(juego) for e in escenas}
+        minimo = max(1, _de_tema(por_id[repe], raices)) if repe in por_id else 1
+        libres = [t for t in lista if t.get("juego") == juego and t["id"] not in usadas and t["id"] not in sospecha
+                  and _de_tema(t, raices) >= minimo]
+        if not libres:
+            continue
+        nueva = max(libres, key=lambda t: (_de_tema(t, raices), -int(t.get("usos") or 0)))["id"]
+        for n in escenas_ronda:
+            if escenas[n].get(juego) == repe:
+                escenas[n][juego] = nueva
+        cambios += 1
+    if cambios:
+        g["tomas_usadas"] = sorted({e[j] for e in escenas for j in ("gta5", "gta6")})
+    return cambios
 
 
 def _sin_imagen(g, lista, versus):
@@ -793,7 +844,9 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
     if not mejor:
         raise gemini.SinIA("el guion con tomas no ha salido con la forma pedida")
     g = mejor[1]
-    if not versus:
+    if versus:
+        _variar_rondas(g, lista)
+    else:
         _primera_toma(g, lista)
     from bots.central import montador
     g["texto_pantalla"] = " ".join(montador.sin_colgar(str(g.get("texto_pantalla") or "").split()[:4 if versus else 5]))
@@ -990,6 +1043,18 @@ def bajar(ids, carpeta):
     return rutas
 
 
+GANCHO_MINIMO = 1.5
+
+
+def _aire_gancho(durs):
+    """La primera escena dura al menos GANCHO_MINIMO en pantalla (se lo quita a la segunda): antes el texto del gancho se
+    quedaba encima del rótulo y el marcador de la escena siguiente («RONBARCOSIYCOS», 30 dic, nota 53)."""
+    falta = GANCHO_MINIMO - durs[0]
+    if len(durs) > 1 and falta > 0 and durs[1] - falta >= 0.8:
+        return [durs[0] + falta, durs[1] - falta] + list(durs[2:])
+    return durs
+
+
 def _planos(escenas, duraciones):
     """Cada escena en planos iguales de 2 s como mucho (el Cerebro: un cambio cada 1,5-2 s); el primero, antes del 2."""
     planos = []
@@ -1082,15 +1147,23 @@ def _marcador(carpeta, k, antes, despues, desde, fuente):
     return filtro
 
 
+FONDO_VERSUS = ("scale=108:96:force_original_aspect_ratio=increase,crop=108:96,boxblur=8:2,scale=1080:960,"
+                "eq=brightness=-0.22:contrast=0.7")
+
+
 def _plano_versus(carpeta, k, r5, i5, r6, i6, d, rotulo, gana, cuenta=None, antes=None, grande=False, final=None):
     """Un plano de la pantalla partida. «grande»: las etiquetas de cada juego en grande (el gancho). «cuenta»/«antes»: el
     marcador después y antes de este plano. «final»: el veredicto escrito («GTA 6 GANA 2-1»)."""
     fuente = f":fontfile={clips.FUENTE}" if os.path.exists(clips.FUENTE) else ""
     l5, l6 = _texto(carpeta, "l5.txt", "GTA 5"), _texto(carpeta, "l6.txt", "GTA 6")
     ancho, alto, letra = (380, 128, 96) if grande else (210, 74, 52)
-    filtro = (f"[0:v]fps=30,{_sin_hud('gta5')}scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608[a];"
-              "[1:v]fps=30,scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608[b];"
-              "[2:v][a]overlay=0:250:shortest=1[t];[t][b]overlay=0:1062:shortest=1"
+    filtro = (f"[0:v]fps=30,{_sin_hud('gta5')}scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,split=2[a][fa];"
+              "[1:v]fps=30,scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,split=2[b][fb];"
+              # detrás, los dos juegos difuminados y oscuros: con el fondo liso, los jueces veían «un espacio gris vacío»
+              # o «la imagen rota» (4 de los 18 versus que juzgó Gemini del 27 al 30 dic)
+              f"[fa]{FONDO_VERSUS}[ga];[fb]{FONDO_VERSUS}[gb];[2:v][ga]overlay=0:0:shortest=1[f1];"
+              "[f1][gb]overlay=0:960:shortest=1[f];"
+              "[f][a]overlay=0:250:shortest=1[t];[t][b]overlay=0:1062:shortest=1"
               f",drawbox=x=24:y=270:w={ancho}:h={alto}:color={COLORES['gta5']}@0.95:t=fill"
               f",drawtext=textfile={l5}{fuente}:fontsize={letra}:fontcolor=white"
               f":x=24+({ancho}-text_w)/2:y=270+({alto}-{letra})/2+{letra // 8}"
@@ -1169,6 +1242,7 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
         total = clips._segundos(voz) + 0.4
         durs = montador.duraciones_escenas([{"texto": e["texto"]} for e in g["escenas"]],
                                            [{"inicio": w["i"]} for w in palabras], total)
+        durs = _aire_gancho(durs)
         largos = {i: clips._segundos(r) for i, r in rutas.items()}
         try:
             juegos = {t["id"]: t.get("juego") for t in tomas()}
@@ -1221,7 +1295,7 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
         fuente = f":fontfile={clips.FUENTE}" if os.path.exists(clips.FUENTE) else ""
         filtro = "[0:v]ass=s.ass"
         # el gancho nombra la cosa desde el fotograma 0; en versus dura lo que la primera escena (después va el marcador)
-        hasta = min(4.0 if versus else 2.6, max(1.5, durs[0]))     # nunca encima del rótulo de la escena siguiente
+        hasta = min(4.0 if versus else 2.6, durs[0])     # nunca encima del rótulo de la escena siguiente
         for n, linea in enumerate(montador._gancho(g.get("texto_pantalla") or g["titulo"], lineas_max=2).split("\n")):
             archivo = _texto(tmp, f"gancho{n}.txt", linea)
             filtro += (f",drawtext=textfile={archivo}{fuente}:fontsize=80:fontcolor=white:borderw=8:bordercolor=black"

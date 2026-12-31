@@ -119,6 +119,21 @@ privado.escribir(historial, {"turnos": [nuevo] * archivero_mapas.ATASCO})
 comprobar(archivero_mapas.atascadas("mapas") == {(primero["pais"], 2)}, "el atasco se ve sin «(Parte N)» en el título")
 privado.escribir(historial, {"turnos": []})
 
+# un título ya usado no se puede subir (28 dic: un 90 de Alemania se perdió por llevar el título de la parte 1)
+usado = archivero_mapas.titulos("mapas")[0]
+comprobar(archivero_mapas.titulo_usado("mapas", usado.upper() + " 🌭") and
+          not archivero_mapas.titulo_usado("mapas", "Un título que no existe"), "sabe qué títulos ya están usados")
+_g = {"titulo": usado}
+bolas._titulo_libre("mapas", _g, nombre)
+comprobar(not archivero_mapas.titulo_usado("mapas", _g["titulo"]) and nombre in _g["titulo"], "y a la tercera pone uno libre")
+pedidos, respuestas = [], [dict(json.loads(json.dumps(g)), titulo=usado), json.loads(json.dumps(g))]
+_antes = bolas.ia.preguntar
+bolas.ia.preguntar = lambda texto, **k: pedidos.append(texto) or json.loads(json.dumps(respuestas[min(len(pedidos), 2) - 1]))
+_hecho = bolas.guionizar(dict(canal, clave="mapas"), "")
+bolas.ia.preguntar = _antes
+comprobar(len(pedidos) >= 2 and "ya es de otro vídeo" in pedidos[1] and not archivero_mapas.titulo_usado("mapas", _hecho["titulo"]),
+          "si el guionista repite un título, se le pide otro")
+
 from bots.estudio import estudio  # noqa: E402
 sin_parte = bolas.limpiar(json.loads(json.dumps(g)))
 comprobar(len(sin_parte["escenas"]) == len(g["escenas"]) and sin_parte["escenas"][0]["bolas"] == g["escenas"][0]["bolas"],

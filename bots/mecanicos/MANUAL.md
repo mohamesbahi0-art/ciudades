@@ -334,6 +334,19 @@ el resultado (`anunciar_puntos`) y el título dice qué se compara. Además, en 
 intentos del Escritor sale perfecto se usa el que menos fallos tiene (antes, el último), y si la IA se calla a medias
 vale el guion que ya había.
 
+## Mapas repite el título de un vídeo ya publicado (Taller, 31 dic)
+Señal: turnos de mapas con 90 o más y «título repetido», o la misma parte de un país una y otra vez (Alemania: cuatro
+turnos con el título de su primera parte; uno sacó un 90 y no se pudo subir). Causa: desde que la parte no sale en el
+título, el guionista escribía el mismo para la segunda. Arreglado: `bolas.guionizar` le pide otro título, objeto y final si
+ya está usado o espera en la Sala (`archivero_mapas.titulo_usado`) y, a la tercera, pone uno libre.
+
+## El versus se ve pobre: la misma toma en varias rondas y franjas lisas (Taller, 31 dic)
+Señal: jueces que dicen «soso», «espacio gris vacío», «imagen rota» o «textos superpuestos e ilegibles» en el versus. Eran
+tres cosas de `videoteca.py`: la misma toma salía en varias rondas (la misma camioneta por el mismo puente casi todo el
+vídeo), el fondo era un color liso que con el destello de cada corte se veía gris, y un gancho de menos de 1,5 s se quedaba
+encima del marcador. Arreglado: el Escritor tiene que cambiar las tomas repetidas (`_repetidas`, `_variar_rondas`), el fondo
+son los dos juegos difuminados y el gancho nunca pisa la escena siguiente (`_aire_gancho`).
+
 ## «El Reportero no ha encontrado ninguna fuente hoy»
 Google Noticias a ratos contesta con error a todo (27 dic). No es un fallo del programa: el turno siguiente sale bien.
 
