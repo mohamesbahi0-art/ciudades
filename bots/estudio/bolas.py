@@ -281,13 +281,28 @@ def voz_de(pais):
             "tono": f"{((n // 5) % 7 - 3) * 6:+d}Hz"}
 
 
+def _titulo_libre(clave, g, nombre):
+    """Si a la tercera el título sigue siendo uno ya usado, uno sencillo que esté libre: un vídeo con el título repetido
+    no se sube aunque apruebe."""
+    if not archivero_mapas.titulo_usado(clave, g.get("titulo")):
+        return
+    emojis = "".join(EMOJI.findall(str(g.get("titulo") or "")))
+    for plantilla in ("¿Y si {} desaparece mañana?", "{} ya no está en el mapa: ¿quién se queda el hueco?",
+                      "Borramos {} del mapa y pasa esto"):
+        nuevo = f"{plantilla.format(nombre)} {emojis}".strip() + " #shorts"
+        if not archivero_mapas.titulo_usado(clave, nuevo):
+            g["titulo"] = nuevo
+            return
+
+
 def guionizar(canal, lecciones, arreglar=None):
     """El Archivero elige país y parte; el guionista escribe; el Cartógrafo encuadra (en limpiar).
     Con `arreglar` (la versión suspendida y lo que le vieron los jueces) rehace esa misma parte corrigiéndola."""
     clave = canal.get("clave", "mapas")
     toca = (archivero_mapas.del_arreglo(clave, arreglar) if arreglar else None) or archivero_mapas.siguiente(clave)
     hechos = archivero_mapas.titulos(clave)[-40:]
-    anteriores = ("Otros vídeos del canal sobre este país (NO los continúes ni los nombres; no repitas sus chistes):\n" +
+    anteriores = ("Otros vídeos del canal sobre este país (NO los continúes ni los nombres; no repitas sus "
+                  "chistes, su título ni el objeto que cae en ellos):\n" +
                   "\n".join(f"- {t}" for t in toca["anteriores"])) if toca["anteriores"] else ""
     cerca = cartografo.vecinos(toca["pais"], 6)
     texto = PLANTILLA.format(
@@ -308,12 +323,16 @@ def guionizar(canal, lecciones, arreglar=None):
         try:
             if isinstance(g, dict):
                 pegas = revisar(g)
+                if archivero_mapas.titulo_usado(clave, g.get("titulo")):     # 28 dic: un 90 que no se pudo subir
+                    pegas.append(f"el título «{g.get('titulo')}» ya es de otro vídeo del canal y así NO se puede subir: "
+                                 "escribe otro título, con otro objeto y otro final distintos de los de ese vídeo")
                 if pegas and n < intentos - 1:          # se le dice con números qué cambiar; a la tercera, va lo que haya
                     texto += ("\n\nEl intento anterior NO vale. Corrige esto y devuelve el JSON entero otra vez:\n" +
                               "\n".join(f"- {p}" for p in pegas))
                     continue
                 g.update(pais=toca["pais"], parte=toca["parte"], partes=toca["partes"])
                 g = limpiar(g)
+                _titulo_libre(clave, g, toca["nombre"])
                 archivero_mapas.apuntar(clave, toca, g["titulo"])
                 return g
         except (ValueError, TypeError, KeyError) as e:

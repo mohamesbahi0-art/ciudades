@@ -476,6 +476,20 @@ junto = privado.fusionar("estado/clips/videoteca.json",
 por = {t["id"]: t for t in junto["tomas"]}
 comprobar(set(por) == {"A", "B", "C"} and por["A"]["usos"] == 3, "al juntar dos versiones no se pierde nada")
 
+# 5b. Cada ronda del versus enseña tomas distintas, y el gancho no se pisa con el rótulo de la escena siguiente
+_t = [dict(id=i, juego=j, etiquetas=e, que_se_ve=q, usos=0) for i, j, e, q in (
+    ("R5-a", "gta5", ["coches"], "un coche"), ("R5-b", "gta5", ["agua"], "el mar"), ("R5-c", "gta5", ["coches"], "coche rojo"),
+    ("R6-a", "gta6", ["coches"], "un coche"), ("R6-b", "gta6", ["agua"], "el mar"), ("R6-c", "gta6", ["barcos"], "un barco"))]
+_g = {"escenas": [{"texto": "Coches", "gta5": "R5-a", "gta6": "R6-a"},
+                  {"texto": "Coches", "gta5": "R5-a", "gta6": "R6-a"}, {"texto": "Gana", "gta5": "R5-a", "gta6": "R6-a", "gana": "gta5"},
+                  {"texto": "Otro coche", "gta5": "R5-a", "gta6": "R6-a"}, {"texto": "Gana", "gta5": "R5-a", "gta6": "R6-a", "gana": "gta6"},
+                  {"texto": "Final", "gta5": "R5-a", "gta6": "R6-a"}]}
+comprobar(len(videoteca._repetidas(_g["escenas"])) == 2, "ve las tomas repetidas en dos rondas (el gancho no cuenta)")
+comprobar(videoteca._variar_rondas(_g, _t) == 1 and [e["gta5"] for e in _g["escenas"]] == ["R5-a"] * 3 + ["R5-c"] * 2 + ["R5-a"]
+          and _g["escenas"][3]["gta6"] == "R6-a", "cambia la repetida por otra que pega con la voz; si no hay, la deja")
+comprobar(videoteca._aire_gancho([0.9, 3.0, 2.0]) == [1.5, 2.4, 2.0] and videoteca._aire_gancho([2.0, 3.0]) == [2.0, 3.0],
+          "el gancho corto se queda 1,5 s en pantalla sin pisar el marcador")
+
 # 6. El catálogo que ve el Escritor: lo que pega con el tema arriba y, en el versus, los dos juegos a partes iguales
 muchas = ([{"id": f"V5-{n}", "juego": "gta5", "etiquetas": ["ciudad"], "que_se_ve": "calle", "usos": 0} for n in range(30)]
           + [{"id": "V6-barco", "juego": "gta6", "etiquetas": ["barcos", "agua"], "que_se_ve": "una lancha", "usos": 0},

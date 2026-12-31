@@ -42,6 +42,25 @@ def titulos(clave):
     return lista
 
 
+def _limpio(titulo):
+    """El título sin emojis, hashtags, «(Parte N)» ni mayúsculas, para comparar (como `turno._titulo_repetido`)."""
+    t = re.sub(r"#\w+", "", PARTE.sub(" ", str(titulo or "")).lower())
+    return " ".join(re.sub(r"[^\w\s]", " ", t).split())
+
+
+def titulo_usado(clave, titulo):
+    """¿Ese título ya está publicado en el canal o lo lleva un vídeo que espera juez? La fábrica no sube un título
+    repetido, así que un vídeo con él se pierde aunque apruebe."""
+    n = _limpio(titulo)
+    usados = list(titulos(clave)) + list(_subidas())
+    try:
+        from bots.juzgado import espera
+        usados += [(e.get("guion") or {}).get("titulo") for e in espera._vivos(clave)]
+    except Exception:
+        pass
+    return bool(n) and any(_limpio(t) == n for t in usados if t)
+
+
 def _nombres():
     nombres = {}
     for iso, p in cartografo.mundo()["paises"].items():
