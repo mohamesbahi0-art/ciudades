@@ -78,6 +78,7 @@ jobs:
         run: |
           python pruebas/simulacro_cadena.py
           python pruebas/simulacro_espera.py
+          python pruebas/simulacro_reportero.py
       - name: Explorador de IA gratis (modelos que ya no existen, nuevos probados antes de usarlos y novedades una sola vez)
         run: python pruebas/simulacro_explorador.py
       - name: Investigador de webs (portero, cola, elegir y guardar sin red; la caja, su vigilante, el turno y capturas.yml)

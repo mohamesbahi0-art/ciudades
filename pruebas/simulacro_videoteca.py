@@ -476,6 +476,25 @@ junto = privado.fusionar("estado/clips/videoteca.json",
 por = {t["id"]: t for t in junto["tomas"]}
 comprobar(set(por) == {"A", "B", "C"} and por["A"]["usos"] == 3, "al juntar dos versiones no se pierde nada")
 
+# 5a. Una pega de los jueces no se perdona porque el vídeo espere juez; solo si lo aprueba uno de primera. Y las tomas
+# apartadas a mano (o todas las de un vídeo de origen) no vuelven a salir en ningún canal
+_vet, _canal = videoteca.vetadas(), privado.canal("gta")
+_ids = [t["id"] for t in videoteca.disponibles(_canal)]
+videoteca._guardar_vetadas({_ids[0]: {"puntos": 1.0}})
+turno._apuntar_tomas({"tomas_usadas": [_ids[0]]})
+comprobar(videoteca.vetadas()[_ids[0]]["puntos"] == 1.0, "un vídeo que solo espera juez no perdona la toma sucia")
+videoteca.apuntar_usos([_ids[0]])
+comprobar(videoteca.vetadas()[_ids[0]]["puntos"] == 0.0, "uno aprobado sí")
+videoteca._guardar_vetadas(_vet)
+_tomas = videoteca.tomas()
+videoteca._guardar(_tomas + [dict(_tomas[0], id=f"Z-{i}", juego="gta6", fuente=f"https://x/{'sucio' if i < 2 else i}")
+                             for i in range(12)])
+privado.escribir(videoteca.APARTADAS, {"fuentes": {"https://x/sucio": "cara del creador"}, "tomas": {"Z-5": "repetida"}})
+_hay = {t["id"] for t in videoteca.disponibles(_canal)}
+comprobar(not {"Z-0", "Z-1", "Z-5"} & _hay and {"Z-2", "Z-6"} <= _hay, "las tomas apartadas a mano no se usan; las demás, sí")
+os.remove(os.path.join(privado.carpeta(), videoteca.APARTADAS))
+videoteca._guardar(_tomas)
+
 # 5b. Cada ronda del versus enseña tomas distintas, y el gancho no se pisa con el rótulo de la escena siguiente
 _t = [dict(id=i, juego=j, etiquetas=e, que_se_ve=q, usos=0) for i, j, e, q in (
     ("R5-a", "gta5", ["coches"], "un coche"), ("R5-b", "gta5", ["agua"], "el mar"), ("R5-c", "gta5", ["coches"], "coche rojo"),

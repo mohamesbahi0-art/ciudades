@@ -347,8 +347,19 @@ vídeo), el fondo era un color liso que con el destello de cada corte se veía g
 encima del marcador. Arreglado: el Escritor tiene que cambiar las tomas repetidas (`_repetidas`, `_variar_rondas`), el fondo
 son los dos juegos difuminados y el gancho nunca pisa la escena siguiente (`_aire_gancho`).
 
+## Sale la cara, el nombre o un dibujo de otro creador en los vídeos de clips (Taller, 1 ene)
+Señal: fallos graves por marca de agua, webcam o interfaz en gta, curios y versus. Mirando las 268 tomas de la estantería,
+1 de cada 4 de GTA 5 no valía: webcam, marca de agua, un dibujo enorme encima, fotos fijas o ni siquiera era GTA. Y las
+pegas de los jueces no servían: un vídeo que solo esperaba juez en la Sala se las perdonaba a sus tomas. Arreglado: solo
+perdona un vídeo aprobado de verdad (`apuntar_usos`), y las malas están en `config/tomas_apartadas.json` (privado; `tomas`
+sueltas y `fuentes` enteras, con su motivo). No se borra nada: quitar una de la lista la devuelve. El Recolector no vuelve
+a esas fuentes. Para repasar las nuevas: bajar la estantería «videoteca», sacar 2 fotos de cada una con el recorte de
+`SIN_HUD` y mirarlas juntas en hojas.
+
 ## «El Reportero no ha encontrado ninguna fuente hoy»
-Google Noticias a ratos contesta con error a todo (27 dic). No es un fallo del programa: el turno siguiente sale bien.
+Google Noticias a ratos contesta con error a todo (27 y 31 dic) y se perdía el turno. Desde el 1 ene el Reportero insiste
+(5 y 20 s) y, si no contesta, usa los últimos titulares que llegaron y el canal no ha usado (3 días como mucho, en
+`estado/reportero/reserva/`). Si vuelve a salir, es que Google lleva días sin contestar: mirar si ha cambiado la dirección.
 
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta

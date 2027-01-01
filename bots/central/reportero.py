@@ -9,6 +9,7 @@ import email.utils
 import json
 import os
 import re
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -79,20 +80,56 @@ def _clave(titulo):
     return re.sub(r"\W+", " ", titulo.lower()).strip()[:90]
 
 
+ESPERAS = (5, 20)            # segundos entre intentos: Google Noticias a ratos contesta con error a todo
+RESERVA_DIAS = 3             # los titulares guardados valen estos días (los mismos que se piden, menos uno)
+
+
+def _noticias_con_paciencia(busqueda, **kw):
+    for espera in ESPERAS + (None,):
+        try:
+            return noticias(busqueda, **kw)
+        except Exception:
+            if espera is None:
+                raise
+            time.sleep(espera)
+
+
+def _ruta_reserva(clave):
+    return os.path.join("estado", "reportero", "reserva", f"{clave}.json")
+
+
+def _reserva(clave, usados):
+    """Los últimos titulares que sí llegaron y que el canal no ha usado (ninguno si tienen más de RESERVA_DIAS)."""
+    d = privado.leer(_ruta_reserva(clave), {}) or {}
+    limite = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=RESERVA_DIAS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if str(d.get("fecha") or "") < limite:
+        return []
+    return [n for n in d.get("noticias") or [] if _clave(n.get("titulo") or "") not in usados]
+
+
 def fuentes(clave, canal, registro=print):
     """Devuelve (texto numerado para el Escritor, lista de fuentes) o (None, []) si no encuentra nada."""
     cfg = canal.get("fuentes") or {}
     usados = set(privado.leer(os.path.join("estado", "reportero", f"{clave}.json"), []) or [])
-    lista = []
+    lista, caidas = [], 0
     for busqueda in cfg.get("noticias", []):
         try:
-            for n in noticias(busqueda, idioma=canal.get("idioma", "es")[:2], pais=canal.get("pais", "ES")):
+            # con paciencia solo la primera que falla: si no contesta a una, no se espera también por las demás
+            pedir = noticias if caidas else _noticias_con_paciencia
+            for n in pedir(busqueda, idioma=canal.get("idioma", "es")[:2], pais=canal.get("pais", "ES")):
                 if _clave(n["titulo"]) not in usados and all(_clave(n["titulo"]) != _clave(x["titulo"]) for x in lista):
                     lista.append(dict(n, tipo="noticia"))
         except Exception as e:  # una fuente caída no para el turno
+            caidas += 1
             registro(f"reportero: Google Noticias no contesta ({type(e).__name__})")
     lista.sort(key=lambda n: n["fecha"], reverse=True)
     lista = lista[:25]
+    if lista and not caidas:
+        privado.escribir(_ruta_reserva(clave), {"fecha": privado.ahora(), "noticias": lista})
+    elif not lista and caidas:
+        lista = _reserva(clave, usados)
+        if lista:
+            registro(f"reportero: uso {len(lista)} titulares guardados de la última vez que contestó")
     if cfg.get("wist_je_dat"):
         try:
             for dato in wist_je_dat(cfg.get("wist_je_dat_idioma", "nl")):

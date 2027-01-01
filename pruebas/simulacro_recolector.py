@@ -222,6 +222,12 @@ comprobar(len(videoteca.tomas()) == antes + 4 and estado["vistos"]["gta5-broll"]
           and estado["vistos"]["gta6-pesca"]["vuelta2"]["resultado"] == "corto para otra vuelta",
           "guarda las tomas nuevas y apunta la segunda vuelta sin borrar la primera")
 comprobar(recolector.recoger(maximo=5, paso=print)["vistos"] == 0, "no vuelve a mirar los mismos")
+_vistos = privado.leer(recolector.ESTADO, {})["vistos"]
+_sin2 = {i: {k: x for k, x in v.items() if k != "vuelta2"} for i, v in _vistos.items()}
+privado.escribir(recolector.videoteca.APARTADAS, {"fuentes": {"https://archive.org/details/gta5-broll": "cara del creador"}})
+comprobar(recolector.segunda_vuelta(_sin2) == ["gta6-pesca"], "no vuelve a un vídeo apartado porque lleva al creador")
+os.remove(os.path.join(recolector.privado.carpeta(), recolector.videoteca.APARTADAS))
+
 # 2c. En un vídeo de menos de 10 minutos, la segunda vuelta mira los huecos que dejó la primera, sin pisarla
 recolector.LARGO_VUELTA = 600
 for total in (95, 200, 300, 450, 599):
