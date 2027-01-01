@@ -363,7 +363,8 @@ def segunda_vuelta(vistos):
     def orden(x):
         ids = (x[1].get("tomas") or []) + (x[1].get("momentos") or [])
         return min((cuantas.get(juego.get(i), len(lista)) for i in ids), default=len(lista)), -len(ids)
-    buenos = [(i, v) for i, v in vistos.items() if v.get("resultado") == "hecho"
+    fuera = {f.rstrip("/").split("/")[-1] for f in videoteca.apartadas()[1]}    # llevan al creador en todo el vídeo
+    buenos = [(i, v) for i, v in vistos.items() if v.get("resultado") == "hecho" and i not in fuera
               and (v.get("tomas") or v.get("momentos")) and pendiente(v)]
     return [i for i, v in sorted(buenos, key=orden)]
 

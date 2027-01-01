@@ -65,7 +65,7 @@ def _apuntar_tomas(g):
     """Que el siguiente vídeo no repita las mismas tomas mientras este espera en la Sala."""
     if g.get("tomas_usadas"):
         try:
-            videoteca.apuntar_usos(g["tomas_usadas"])
+            videoteca.apuntar_usos(g["tomas_usadas"], aprobado=False)
         except Exception:
             pass
 

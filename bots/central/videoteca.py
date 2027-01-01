@@ -143,6 +143,8 @@ def disponibles(canal):
     # las que los jueces han pillado sucias (interfaz de otra app, webcam, marca de agua) se apartan, salvo que sin
     # ellas el canal se quedara sin tomas bastantes para hacer vídeos
     malas = {i for i, x in vetadas().items() if float(x.get("puntos") or 0) >= VETO_TOPE}
+    a_mano, fuentes = apartadas()
+    malas |= {t["id"] for t in lista if t["id"] in a_mano or t.get("fuente") in fuentes}
     limpias = [t for t in lista if t.get("id") not in malas]
     return limpias if malas and _basta(canal, limpias) else lista
 
@@ -222,14 +224,17 @@ def creditos(ids):
     return lineas
 
 
-def apuntar_usos(ids):
+def apuntar_usos(ids, aprobado=True):
+    """Un uso más para cada toma. Solo si un juez de primera ha aprobado el vídeo se le quitan pegas: hasta el 1 ene
+    también las perdonaba un vídeo que solo esperaba juez, y la marca de agua que vio Gemini volvía 12 horas después."""
     ahora, lista = privado.ahora(), tomas()
     for t in lista:
         if t["id"] in ids:
             t["usos"] = int(t.get("usos") or 0) + 1
             t["ultimo_uso"] = ahora
     _guardar(lista)
-    _perdonar(ids)
+    if aprobado:
+        _perdonar(ids)
 
 
 # ---------- el Archivero de clips ----------
@@ -890,6 +895,7 @@ def _apuntar_perdida(i):
 # (si el juez no dice el fotograma, 1/3 a cada toma del vídeo); la que se ve durante una pantalla negra, también 1.
 # Con 2 puntos se aparta (si quedan tomas bastantes para el canal); cada vídeo aprobado en el que sale le quita 1.
 VETADAS = os.path.join("estado", "clips", "vetadas.json")
+APARTADAS = os.path.join("config", "tomas_apartadas.json")
 VETO_TOPE = 2.0
 _SUCIO = re.compile(r"interfaz|\bui\b|icono|bot[oó]n|flecha|marca(s)? de agua|logo|webcam|streamer|\bcaras?\b|creador|"
                     r"nombre de(l)? canal|www\.|\.com\b|terceros|otras? apps?|plataforma|minimapa|\bhud\b|fps", re.I)
@@ -903,6 +909,14 @@ _DEL_JUEGO = re.compile(r"\bweazel\b", re.I)
 
 def vetadas():
     return (privado.leer(VETADAS, {}) or {}).get("tomas") or {}
+
+
+def apartadas():
+    """({tomas}, {vídeos de origen}) apartados para siempre al mirar la estantería entera: los que llevan al creador, su
+    marca o un dibujo encima en todo el vídeo, o no son de GTA 5/6. Van en config/, que los robots no tocan, y no se
+    borra nada: quitarlos de la lista los devuelve (1 ene: 1 de cada 4 tomas de GTA 5 estaba así)."""
+    d = privado.leer(APARTADAS, {}) or {}
+    return set(d.get("tomas") or {}), set(d.get("fuentes") or {})
 
 
 def _guardar_vetadas(d):
