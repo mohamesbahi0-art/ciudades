@@ -361,6 +361,20 @@ Google Noticias a ratos contesta con error a todo (27 y 31 dic) y se perdía el 
 (5 y 20 s) y, si no contesta, usa los últimos titulares que llegaron y el canal no ha usado (3 días como mucho, en
 `estado/reportero/reserva/`). Si vuelve a salir, es que Google lleva días sin contestar: mirar si ha cambiado la dirección.
 
+## Los arreglos de gta, curios y versus salían peor que el vídeo (Taller, 2 ene)
+Señal: un vídeo de clips que se queda en 85-89 pasa a «versión 2» y saca 70-77 (del 20 dic al 2 ene, casi todos bajaban; la
+media, unos 10 puntos). Causa: el Escritor lo escribía entero otra vez y perdía lo que gustaba. Además, si se hundía por debajo
+del margen se tiraba también el bueno. Arreglado: `videoteca.retocar` deja el guion igual y solo cambia las escenas que señalan
+los jueces (un tercio como mucho), y `turno._arreglo_tomas` vuelve al bueno si el arreglo se hunde. En el turno sale
+`retoque` con cuántos cambios hizo. Para saber si funciona: comparar la nota de la versión 2 con la de la 1 en
+`estado/juzgado/juicios/`. Parte de la bajada es azar de los jueces: no esperar que siempre suba.
+
+## «Pantalla gris» o «la cara de una persona real» en un vídeo de clips (Taller, 2 ene)
+Eran tres cosas: algunas tomas empiezan con un fundido desde gris o un destello blanco (el Montador solo evitaba lo negro;
+ahora también lo liso, `videoteca.tramos_lisos`); los jueces tomaban a los personajes de GTA 6 por gente de verdad (se les
+explica en `ia.ACTUALIDAD`, y una cara sin webcam ya no ensucia una toma de GTA 6); y las pegas que veía el juez de primera al
+confirmar un vídeo de la Sala de espera no se apuntaban a su toma (ahora la ficha guarda `linea`).
+
 ## Lo que un mecánico NO hace
 No toca el código, no borra vídeos ni cuentas, no sube nada sin juicio, no cambia llaves ni permisos y no se salta
 bloqueos de ninguna plataforma. Si duda, deja el parte para Claude.
