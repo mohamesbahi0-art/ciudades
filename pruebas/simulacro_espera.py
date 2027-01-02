@@ -316,6 +316,22 @@ for nota, version, espera_arreglo in ((87, 1, True), (60, 1, False), (87, 3, Fal
               and pendiente.get("version") == (version + 1 if espera_arreglo else None))
 turno._guardar_arreglo(CLAVE, None, tipo="tomas")
 
+# lo que ve el juez de primera en las tomas al confirmar también se apunta (1 ene: una marca de agua se perdía)
+open(os.path.join(tempfile.gettempdir(), "con-tomas.mp4"), "wb").write(b"x")
+_video = os.path.join(tempfile.gettempdir(), "con-tomas.mp4")
+json.dump([{"desde": 0, "hasta": 2, "tomas": ["A-1"]}], open(_video + ".linea.json", "w"))
+_ficha = espera.guardar(CLAVE, _video, {"titulo": "con tomas"}, {"nota_suplente": 92}, 2.0)
+comprobar("la ficha de la Sala guarda qué toma se ve en cada segundo", _ficha.get("linea") == [
+    {"desde": 0, "hasta": 2, "tomas": ["A-1"]}])
+_pegas, _apuntar, _juzgar = [], turno.videoteca.apuntar_pegas, turno.tribunal.juzgar
+turno.videoteca.apuntar_pegas = lambda fallos, datos, linea, paso=print: _pegas.append((fallos, json.load(open(linea))))
+turno.tribunal.juzgar = lambda *a, **k: {"veredicto": "suspendido", "total": 50, "fallos_graves": ["marca de agua"], "votos": []}
+un_turno([50])
+turno.videoteca.apuntar_pegas, turno.tribunal.juzgar = _apuntar, _juzgar
+comprobar("el juez de primera apunta las tomas sucias al confirmar", _pegas[:1] == [(["marca de agua"], _ficha["linea"])])
+privado.escribir(espera._ruta(CLAVE), {"clave": CLAVE, "videos": []})
+turno._guardar_arreglo(CLAVE, None, tipo="tomas")
+
 # sin juez de ningún tipo no es un suspenso: el vídeo montado se guarda sin nota y lo juzga después uno de primera
 PRIMERA["hay"] = False
 codigo, t6 = un_turno([None])

@@ -36,6 +36,12 @@ ACTUALIDAD = [
      "hecho": ("«WEAZEL» (Weazel News) es una cadena de televisión inventada que sale dentro de los juegos de GTA: si se "
                "ve su rótulo en la imagen, es parte del juego, NO la marca de agua de otro creador ni un fallo. Los "
                "nombres, webs o logos de creadores o de apps de verdad sí son fallo.")},
+    # 1-2 ene: la gente de las escenas de GTA 6 salía como «la cara de una persona real», con Gemini y con los suplentes
+    {"si": ["gta 6", "gta vi", "gta6", "grand theft auto vi"],
+     "hecho": ("Los PERSONAJES de GTA 6 parecen gente de verdad: piel, caras, ropa y playas casi de película. Una persona "
+               "dentro de la escena (en la playa, en una cocina, en la calle) es un personaje del juego, NO una persona real ni "
+               "la cara de otro creador. La cara de un creador se reconoce porque va en un recuadro de webcam encima del "
+               "juego o hablando a cámara con micrófono: eso sí es fallo.")},
 ]
 
 

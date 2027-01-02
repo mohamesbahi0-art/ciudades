@@ -400,6 +400,11 @@ def _confirmar(clave, canal, ficha, cuadernos, ajustes, trabajo, paso, resumen, 
     id_juicio = cuadernos["juez_guardia"].apuntar("juicio", {"canal": clave, "guion": id_guion, "confirmacion": True,
                                                              "veredicto": v["veredicto"], "total": v.get("total"),
                                                              "suplente": ficha.get("suplente"), "nota_suplente": ficha.get("nota")})
+    if v.get("fallos_graves") and ficha.get("linea") and not a.prueba:      # las pegas del juez de primera también cuentan
+        with open(video + ".linea.json", "w", encoding="utf-8") as f:
+            json.dump(ficha["linea"], f)
+        videoteca.apuntar_pegas(v["fallos_graves"], os.path.join(trabajo, "juicio-confirmacion", "datos.json"),
+                                video + ".linea.json", paso)
     if id_guion:
         try:
             cuadernos["escritor"].nota(id_guion, v.get("total"), "nota del Juzgado (juez de primera)", v.get("consejo", ""))
@@ -898,9 +903,11 @@ def _turno_tomas(clave, canal, cuadernos, ajustes, trabajo, paso, resumen, a, le
     for intento in (1, 2):
         version = int(arreglar.get("version") or 2) if arreglar else 1
         if arreglar:
-            paso("escritor", f"versión {version}: rehace el mismo vídeo corrigiendo uno por uno los fallos de los jueces")
+            paso("escritor", f"versión {version}: retoca el mismo vídeo, solo lo que le quitó puntos")
             g = videoteca.guionizar(canal, disponibles, lecciones, privado.titulos_recientes(clave), fuentes, idea,
                                     arreglar=arreglar)
+            if g.get("retoque"):
+                resumen["retoque"] = g["retoque"]
             g.update(version=version, arreglo_de=arreglar.get("titulo"))
             vale = True                    # el Jurado ya dio por bueno ese guion: no se reúne otra vez por un arreglo
         else:
@@ -1002,15 +1009,18 @@ def _arreglo_tomas(g, v, version, umbral, versiones, minimo, antes):
     """¿Se rehace este vídeo de la Videoteca? Solo si se queda cerca de la nota mínima y quedan versiones. Si un arreglo
     sale peor que el vídeo del que venía, se vuelve a partir del bueno, sabiendo qué no repetir."""
     nota = v.get("total")
-    if not isinstance(nota, (int, float)) or nota < umbral or version >= versiones or v.get("veredicto") == "sin_juicio":
+    if not isinstance(nota, (int, float)) or version >= versiones or v.get("veredicto") == "sin_juicio":
         return None
-    anterior = ((antes or {}).get("veredicto") or {}).get("total")
+    anterior = ((antes or {}).get("veredicto") or {}).get("total")      # el arreglo que se hunde también vuelve al bueno
     if antes and isinstance(anterior, (int, float)) and nota < anterior:
         return dict(antes, version=version + 1,
                     no_repetir=(antes.get("no_repetir") or []) + [str(v.get("consejo") or "")[:300]])
+    if nota < umbral:
+        return None
     veredicto = {k: v.get(k) for k in ("total", "consejo", "fallos_graves", "fiscalia", "defensa", "publico_resumen")}
     veredicto["votos"] = [{k: x.get(k) for k in ("juez", "nota", "razon")} for x in v.get("votos") or []]
     guion = {k: g.get(k) for k in ("titulo", "texto_pantalla", "escenas", "hashtags", "idea") if g.get(k) is not None}
+    guion["descripcion"] = str(g.get("descripcion") or "").split("🎬")[0].strip()      # los créditos se ponen al acabar
     return {"tipo": "tomas", "guion": guion, "veredicto": veredicto, "version": version + 1, "minimo": minimo,
             "titulo": g.get("titulo"), "no_repetir": (antes or {}).get("no_repetir") or []}
 

@@ -96,6 +96,11 @@ def guardar(clave, video, guion, veredicto, segundos, id_guion=None, obra=None, 
              "publico": veredicto.get("publico"), "consejo": veredicto.get("consejo"),
              "id_suplente": veredicto.get("id_suplente"),
              "guion": json.loads(json.dumps(guion, ensure_ascii=False, default=str))}
+    try:                                       # en los de la Videoteca, qué toma se ve en cada segundo (para apuntar las sucias)
+        with open(video + ".linea.json", encoding="utf-8") as f:
+            ficha["linea"] = json.load(f)
+    except (OSError, ValueError):
+        pass
     ficha.update(extra or {})
     _escribir(clave, (_vivos(clave) + [ficha])[-_tope():])
     return ficha

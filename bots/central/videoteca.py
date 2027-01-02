@@ -19,6 +19,7 @@ import os
 import random
 import re
 import shutil
+import statistics
 import subprocess
 import tempfile
 import unicodedata
@@ -806,6 +807,135 @@ def _tema(idea=None, arreglar=None):
     return ""
 
 
+# 2 ene: el arreglo volvía a escribir el vídeo entero y salía peor casi siempre (del 20 dic al 2 ene, los que sacaron de 85 a
+# 89 bajaron unos 10 puntos de media): perdía lo que ya gustaba. Ahora se retoca: el guion se queda como está y solo cambian
+# las pocas escenas a las que apuntan los jueces.
+RETOQUE = """Eres el Montador jefe del canal de YouTube Shorts «{nombre}». RETOCA ESTE VÍDEO (versión {version}): sacó
+{total}/100 y necesita {minimo}. Se ha quedado muy cerca, así que casi todo está bien: NO lo escribas otra vez. Cambia solo lo
+que le quita puntos, en {tope} escenas como mucho, y deja lo demás exactamente igual.
+GUION (escenas numeradas, con lo que se ve en cada una):
+{escenas}
+Título: {titulo}
+Texto grande del principio: {pantalla}
+
+LO QUE DIJERON: consejo: {consejo}
+Fallos graves: {fallos}
+Fiscalía: {fiscalia}
+Lo que funciona (no lo toques): {defensa}
+Jueces: {votos}
+Público: {publico}{no_repetir}
+{fuentes}
+TOMAS DISPONIBLES (usa solo estas, por su código):
+{catalogo}
+
+Reglas: primero, los fallos graves; después, la primera escena si la gente se va al principio (una toma con más acción que
+enseñe lo que promete el título, o una frase que enganche más). La voz tiene que hablar de lo que se ve en su toma, con
+{pal_escena} palabras como mucho por escena y sin notas de montaje («en esta toma», «se ve»). No inventes datos que no
+estén en el guion o en las fuentes. Una toma con marcas, webcam o interfaz se cambia por otra.{versus}
+Devuelve SOLO un JSON, con las escenas que cambian por orden de importancia y solo los campos que cambian:
+{{"cambios": [{{"escena": 1, "texto": "la frase nueva (si cambia)", {campos}, "rotulo": "si cambia", "por_que": "qué arregla"}}],
+  "titulo": "solo si hay que cambiarlo (70 caracteres como mucho, acabado en #shorts)", "texto_pantalla": "solo si hay que cambiarlo"}}"""
+
+
+def _tope_retoque(escenas):
+    return max(2, math.ceil(len(escenas) / 3))
+
+
+def _aplicar_retoque(guion, r, lista, versus):
+    """El guion anterior con los cambios pedidos (como mucho _tope_retoque escenas). Devuelve (guion, cuántos cambios)."""
+    g = json.loads(json.dumps(guion))
+    escenas, hechos, tocadas = g["escenas"], 0, set()
+    validas = {t["id"]: t.get("juego") for t in lista}
+    for c in (r.get("cambios") or []) if isinstance(r, dict) else []:
+        try:
+            n = int(c.get("escena")) - 1
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if not 0 <= n < len(escenas) or n in tocadas or len(tocadas) >= _tope_retoque(escenas):
+            continue
+        e, antes = escenas[n], json.dumps(escenas[n], sort_keys=True)
+        texto = limpiar_voz(c.get("texto"))
+        if _palabras(texto) and texto != e["texto"]:
+            e["texto"] = texto
+            e.pop("anadidas", None)
+        for hueco in ("gta5", "gta6") if versus else ("toma",):
+            i = str(c.get(hueco) or "").strip()
+            if i in validas and (not versus or validas[i] == hueco):       # un código inventado no cambia nada
+                e[hueco] = i
+        if str(c.get("rotulo") or "").strip() and not versus:              # en el versus, el rótulo lleva la cuenta de la ronda
+            e["rotulo"] = str(c["rotulo"]).strip()
+        if json.dumps(e, sort_keys=True) != antes:
+            tocadas.add(n)
+            hechos += 1
+    for campo in ("titulo", "texto_pantalla"):
+        nuevo = str((r.get(campo) if isinstance(r, dict) else "") or "").strip()
+        if len(nuevo) > 5 and nuevo != g.get(campo) and not nuevo.lower().startswith("solo si"):
+            g[campo] = nuevo
+            hechos += 1
+    return g, hechos
+
+
+def retocar(canal, lista, arreglar, fuentes=None):
+    """El mismo vídeo con solo los cambios que piden los jueces. None si no sale (entonces se reescribe, como antes)."""
+    versus = canal.get("tipo") == "versus"
+    guion, ver = arreglar.get("guion") or {}, arreglar.get("veredicto") or {}
+    try:
+        base = _arreglar(json.loads(json.dumps(guion)), lista, versus)      # si una toma ya está apartada, pone otra
+    except (ValueError, KeyError):
+        return None
+    de_serie = len(_fallos(base, canal, versus, lista))
+    por_id = {t["id"]: t for t in lista}
+
+    def se_ve(e):
+        return " / ".join(f"{e[h]}: {por_id.get(e[h], {}).get('que_se_ve') or '?'}"[:160]
+                          for h in (("gta5", "gta6") if versus else ("toma",)))
+    corto = lambda campo, n: str(ver.get(campo) or "-")[:n]  # noqa: E731
+    texto = RETOQUE.format(
+        nombre=canal.get("nombre", ""), version=arreglar.get("version", 2), total=ver.get("total", "-"),
+        minimo=arreglar.get("minimo", "-"), tope=_tope_retoque(base["escenas"]), titulo=base.get("titulo"),
+        pantalla=base.get("texto_pantalla") or "-",
+        escenas="\n".join(f"{n}. «{e['texto']}» [{se_ve(e)}]" + (f" rótulo: {e['rotulo']}" if e.get("rotulo") else "")
+                          + (f" · gana: {e['gana']}" if e.get("gana") else "") for n, e in enumerate(base["escenas"], 1)),
+        consejo=corto("consejo", 400), fallos=", ".join(map(str, ver.get("fallos_graves") or [])) or "ninguno",
+        fiscalia=corto("fiscalia", 600), defensa=corto("defensa", 400), publico=corto("publico_resumen", 600),
+        votos=" ".join(f"{x.get('juez')}: {str(x.get('razon') or '')[:300]}" for x in (ver.get("votos") or [])[:3]) or "-",
+        no_repetir="".join(f"\n- No repitas esto, que salió peor: {x}" for x in arreglar.get("no_repetir") or [] if x),
+        fuentes=f"\nFUENTES:\n{fuentes}\n" if fuentes else "", pal_escena=PALABRAS_ESCENA[versus],
+        catalogo=catalogo(lista, maximo=40 if versus else 30, tema=_tema(arreglar=arreglar)),
+        versus=(" Es un duelo por rondas: no cambies quién gana cada ronda ni el marcador, y si la frase dice quién gana, "
+                "la nueva también.") if versus else "",
+        campos='"gta5": "código (si cambia)", "gta6": "código (si cambia)"' if versus else '"toma": "código (si cambia)"')
+    ultimo, mejor = "", None
+    for _ in range(2):
+        try:
+            r = ia.preguntar(texto + ultimo, papel="arreglo")
+        except gemini.SinIA:
+            if mejor:
+                break
+            raise
+        if isinstance(r, list) and r:
+            r = r[0]
+        g, hechos = _aplicar_retoque(base, r, lista, versus)
+        if not hechos:
+            ultimo = "\n\nEl intento anterior no cambiaba nada: di qué escenas cambian y por qué valor."
+            continue
+        try:
+            g = _arreglar(g, lista, versus)
+        except ValueError as e:
+            ultimo = f"\n\nEl intento anterior no valía ({e})."
+            continue
+        fallos = _fallos(g, canal, versus, lista)
+        if mejor is None or len(fallos) < mejor[0]:
+            mejor = (len(fallos), g, hechos)
+        if len(fallos) <= de_serie:
+            break
+        ultimo = f"\n\nCon tus cambios: {'; '.join(fallos)}. Corrígelo."
+    if not mejor:
+        return None
+    mejor[1]["retoque"] = mejor[2]
+    return mejor[1]
+
+
 def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, arreglar=None):
     from bots.central import escritor
     versus = canal.get("tipo") == "versus"
@@ -825,6 +955,9 @@ def guionizar(canal, lista, lecciones="", titulos=(), fuentes=None, idea=None, a
                   else "de 3 a 5 palabras que nombran la cosa que se ve en la primera toma"),
         **_medidas(canal, versus))
     ultimo, intentos, mejor = "", 3, None
+    retocado = retocar(canal, lista, arreglar, fuentes) if arreglar else None
+    if retocado:
+        mejor, intentos = (0, retocado), 0
     for n in range(intentos):
         try:
             g = ia.preguntar(texto + ultimo, papel="arreglo" if arreglar else "guionista")   # el arreglo, con su hucha
@@ -905,6 +1038,11 @@ _FOTOS = re.compile(r"fotogramas?\s+((?:\d+\s*(?:,|y|e|-)?\s*)+)", re.I)
 # Rótulos que son del propio juego (la cadena Weazel sale en las teles de GTA): no son la marca de nadie de fuera y la
 # toma no está sucia. Lo mismo se les cuenta a los jueces en bots/comun/ia.py (ACTUALIDAD).
 _DEL_JUEGO = re.compile(r"\bweazel\b", re.I)
+# 1-2 ene: el cocinero o la chica de la playa de las escenas de GTA 6 salían como «la cara de una persona real» (incluso con
+# Gemini) y sus tomas, limpias, quedaban apuntadas como sucias. Solo cuenta si además se ve algo de fuera del juego.
+_CARA = re.compile(r"\bcaras?\b|\brostros?\b|\bpersonas? real", re.I)
+_DE_FUERA = re.compile(r"webcam|recuadro|esquina|streamer|marca(s)? de agua|logo|www\.|\.com\b|interfaz|bot[oó]n|icono|\bhud\b",
+                       re.I)
 
 
 def vetadas():
@@ -946,6 +1084,7 @@ def pegas_de_toma(fallos, fotos, linea):
     puntos = {}
     for fallo in fallos or []:
         fallo = str(fallo)
+        solo_cara = _CARA.search(fallo) and not _DE_FUERA.search(fallo)
         if not _SUCIO.search(fallo) or _DEL_JUEGO.search(fallo):
             continue
         juego = _juego_nombrado(fallo)
@@ -962,6 +1101,8 @@ def pegas_de_toma(fallos, fotos, linea):
             culpables, valor = set(todas), 1 / 3
         if juego:
             culpables = {i for i in culpables if juegos.get(i) in (juego, None)}
+        if solo_cara:            # los personajes de GTA 6 parecen gente de verdad: una cara, sin más, no ensucia la toma
+            culpables = {i for i in culpables if juegos.get(i) != "gta6"}
         for i in culpables:
             puntos[i] = max(puntos.get(i, 0), valor)       # un mismo juicio no le cuenta dos veces la misma pega
     return puntos
@@ -1226,6 +1367,30 @@ def tramos_oscuros(ruta):
         return []
 
 
+LISO = 10.0          # cuánto cambian como poco los tonos de una imagen con algo dentro (un fundido a gris o a blanco: 0-9)
+
+
+def tramos_lisos(ruta):
+    """[(desde, hasta)] de los trozos sin nada que ver (un fundido desde gris, un destello blanco): no son negros, así que
+    tramos_oscuros no los ve, y el juez los daba como «pantalla gris, imagen rota» (1 ene). Si no se puede medir, []."""
+    fps, ancho, alto = 10, 32, 18
+    try:
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", ruta, "-vf", f"fps={fps},scale={ancho}:{alto},format=gray",
+                            "-an", "-f", "rawvideo", "-"], capture_output=True, timeout=120).stdout
+    except Exception:
+        return []
+    tramos, n = [], ancho * alto
+    for k in range(len(r) // n):
+        if statistics.pstdev(r[k * n:(k + 1) * n]) >= LISO:
+            continue
+        desde, hasta = k / fps, (k + 1) / fps
+        if tramos and desde - tramos[-1][1] < 0.05:
+            tramos[-1] = (tramos[-1][0], hasta)
+        else:
+            tramos.append((desde, hasta))
+    return tramos
+
+
 def elegir_inicio(hueco, d, oscuros, usados, azar):
     """Dónde empieza el plano de d segundos dentro de [0, hueco]: sin tocar los trozos oscuros (con 0,15 s de margen) y,
     si se puede, lejos de los trozos que ya salieron de esa toma. Si toda la toma está a oscuras, el menos oscuro."""
@@ -1268,10 +1433,10 @@ def montar(g, rutas, voz, palabras_json, salida, ambiente=None):
 
         def inicio(i, d):                       # un trozo distinto de la toma en cada plano, nunca uno a oscuras
             hueco = max(0.0, largos[i] - d - 0.1)
-            if hueco < 0.5:
-                return 0.0
             if i not in oscuros:
-                oscuros[i] = tramos_oscuros(rutas[i])
+                oscuros[i] = tramos_oscuros(rutas[i]) + tramos_lisos(rutas[i])
+            if hueco < 0.5 and not oscuros[i]:
+                return 0.0
             x = elegir_inicio(hueco, d, oscuros[i], ultimos.get(i, []), azar)
             ultimos.setdefault(i, []).append(x)
             return x

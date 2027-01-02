@@ -126,7 +126,7 @@ reportero.noticias = lambda b, idioma="es", pais="ES", dias=4: [
 reportero.wikipedia = lambda a, idioma="en", maximo=6000: f"Texto de {a}"
 
 # --- la IA de mentira ---
-VISTO = {"portero": 0, "ideas": [], "guiones": []}
+VISTO = {"portero": 0, "ideas": [], "guiones": [], "retoques": []}
 
 
 def falso(texto, imagenes=(), **kw):
@@ -146,6 +146,12 @@ def falso(texto, imagenes=(), **kw):
         return {"ideas": [{"idea": f"idea {i}", "titulo": f"Título {i}", "gancho": "gancho"} for i in range(1, 4)]}
     if texto.startswith("Eres la Sala de Ideas"):
         return {"juicios": [{"n": 1, "defensa": "a", "fiscalia": "b", "gancho": 70, "reloj": 70, "calle": 70}]}
+    if "RETOCA ESTE VÍDEO" in texto:
+        VISTO["retoques"].append(texto)
+        if VISTO.get("retoque_mudo"):
+            return {"cambios": []}
+        return {"cambios": [{"escena": 2, "toma": "V-1", "texto": "La ciudad está llena de coches."},
+                            {"escena": 3, "toma": "INVENTADA"}, {"escena": 99, "texto": "no existe"}], "titulo": ""}
     if "Esta vez el vídeo NO lleva dibujos" in texto:
         VISTO["guiones"].append(texto)
         narr = ("¿GTA 6 ha dejado en ridículo a GTA 5? Ronda uno, los coches: en GTA 5 se ven bien, pero en GTA 6 "
@@ -420,9 +426,15 @@ codigo, resumen, videos, guion = turno_de("gta")
 pend = turno.arreglo_pendiente("gta", "tomas")
 comprobar(codigo == 0 and resumen.get("destino_resultado") != "subido" and pend and pend.get("version") == 3
           and pend.get("tipo") == "tomas", f"a {cerca}/100 no se sube y queda apuntada la versión 3 ({pend and pend.get('version')})")
-comprobar("REHAZ ESTE VÍDEO (versión 2)" in VISTO["guiones"][-1] and "quita la interfaz" in VISTO["guiones"][-1]
-          and "Escribe un guion distinto" not in VISTO["guiones"][-1],
-          "la segunda oportunidad corrige el mismo guion con lo que dijeron los jueces")
+comprobar("RETOCA ESTE VÍDEO (versión 2)" in VISTO["retoques"][-1] and "quita la interfaz" in VISTO["retoques"][-1]
+          and "REHAZ" not in VISTO["guiones"][-1] and resumen.get("retoque") == 1,
+          "la segunda oportunidad retoca el mismo guion con lo que dijeron los jueces")
+comprobar([e["texto"] for e in guion["escenas"]][:3] == ["Esto acaba de salir sobre GTA 6 y casi nadie lo ha visto.",
+          "La ciudad está llena de coches.", "Los coches se ensucian y se rompen de verdad."]
+          and guion["escenas"][1]["toma"] == "V-1" and guion["narracion"].count("coches") == 2,
+          "solo cambia la escena señalada (los códigos y las escenas inventadas no cuentan)")
+comprobar(guion["descripcion"].startswith("La comparación.") and "🎬" in guion["descripcion"]
+          and "🎬" not in pend["guion"]["descripcion"], "el retoque conserva la descripción y pone sus créditos")
 comprobar(videoteca.vetadas(), "la toma con el botón de otra app queda apuntada como sucia")
 comprobar(turno.arreglo_pendiente("gta", "estudio") is None, "un turno animado no coge el arreglo de la Videoteca")
 turno._guardar_arreglo("gta", None)            # lo que hace un turno animado al acabar: no lo borra
@@ -431,9 +443,26 @@ VISTO["nota_jueces"] = None
 ideas_antes = len(VISTO["ideas"])
 codigo, resumen, videos, guion = turno_de("gta")
 comprobar(codigo == 0 and resumen.get("version") == 3 and len(VISTO["ideas"]) == ideas_antes
-          and "REHAZ ESTE VÍDEO (versión 3)" in VISTO["guiones"][-1] and resumen.get("destino_resultado") == "subido",
+          and "RETOCA ESTE VÍDEO (versión 3)" in VISTO["retoques"][-1] and resumen.get("destino_resultado") == "subido",
           f"en el turno siguiente va lo primero, sin Sala de Ideas, y aprobado se sube ({resumen.get('destino_resultado')})")
 comprobar(turno.arreglo_pendiente("gta", "tomas") is None, "aprobado, ya no queda nada por arreglar")
+_bueno = {"tipo": "tomas", "guion": {"titulo": "x"}, "veredicto": {"total": cerca}, "version": 2, "minimo": cerca + 3}
+_hundido = turno._arreglo_tomas({"escenas": []}, {"total": cerca - 20, "consejo": "peor"}, 2, cerca - 2, 3, cerca + 3, _bueno)
+comprobar(_hundido and _hundido["version"] == 3 and _hundido["guion"] == {"titulo": "x"} and _hundido["no_repetir"] == ["peor"],
+          "si el arreglo se hunde, se vuelve al vídeo bueno en vez de tirarlo")
+comprobar(turno._arreglo_tomas({"escenas": []}, {"total": cerca - 20}, 1, cerca - 2, 3, cerca + 3, None) is None,
+          "uno que nunca estuvo cerca se tira")
+VISTO["retoque_mudo"] = True
+comprobar(videoteca.retocar(privado.canal("gta"), videoteca.disponibles(privado.canal("gta")), pend) is None,
+          "si la IA no dice qué cambiar, no hay retoque (se reescribe como antes)")
+VISTO["retoque_mudo"] = False
+_duelo = {"titulo": "GTA 5 vs GTA 6: coches", "texto_pantalla": "COCHES", "escenas": [
+    {"texto": "¿Qué coche gana?", "gta5": "V-5", "gta6": "V-1"},
+    {"texto": "Gana GTA seis.", "gta5": "V-5", "gta6": "V-1", "rotulo": "RONDA 1: COCHES", "gana": "gta6"}]}
+_g, _n = videoteca._aplicar_retoque(_duelo, {"cambios": [{"escena": 2, "gta5": "V-1", "gta6": "V-2", "rotulo": "OTRO", "gana": "gta5"}]},
+                                    videoteca.tomas(), True)
+comprobar(_n == 1 and _g["escenas"][1] == dict(_duelo["escenas"][1], gta6="V-2"),
+          "en el versus no cambia el ganador ni el rótulo, y cada mitad enseña su juego")
 VISTO["nota_jueces"] = cerca - 10
 reportero.noticias = lambda b, idioma="es", pais="ES", dias=4: [
     {"titulo": f"Otra noticia de GTA 6, la {i}", "fuente": "Fuente", "fecha": "2026-11-24 10:00", "enlace": ""} for i in range(3)]
@@ -685,6 +714,20 @@ comprobar(videoteca.negras_de_toma([{"desde": 3.2, "hasta": 4.5}, {"desde": 9, "
 comprobar(videoteca.pegas_de_toma(["Marca de agua de otro creador (Weazel) en el fotograma 1"], [{"segundo": 0.3}],
                                   [{"desde": 0, "hasta": 1, "tomas": ["V-1"]}]) == {},
           "la tele del juego (Weazel) no ensucia la toma")
+comprobar(videoteca.pegas_de_toma(["Aparece la cara de una persona real en el fotograma 1"], [{"segundo": 0.3}],
+                                  [{"desde": 0, "hasta": 1, "tomas": ["V-1"]}]) == {}
+          and videoteca.pegas_de_toma(["La cara del creador en un recuadro de webcam, fotograma 1"], [{"segundo": 0.3}],
+                                      [{"desde": 0, "hasta": 1, "tomas": ["V-1"]}]) == {"V-1": 1.0},
+          "un personaje de GTA 6 no ensucia la toma; la webcam de un creador sí")
+_gris = os.path.join(TMP, "gris.mp4")
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-t", "4", "-vf",
+                "fade=t=in:st=0:d=0.8:color=0x26242e", "-c:v", "libx264", "-preset", "ultrafast", "-an", _gris], check=True)
+_lisos = videoteca.tramos_lisos(_gris)
+comprobar(len(_lisos) == 1 and _lisos[0][0] == 0 and 0.1 <= _lisos[0][1] < 0.8 and not videoteca.tramos_lisos(videos[0]),
+          f"ve el fundido desde gris del principio de una toma y nada en un vídeo normal ({_lisos})")
+import random as _azar  # noqa: E402
+comprobar(all(videoteca.elegir_inicio(2.0, 1.9, _lisos, [], _azar.Random(k)) > _lisos[0][1] for k in range(20)),
+          "ningún plano empieza en el trozo gris")
 from bots.comun import ia as _ia  # noqa: E402
 comprobar("WEAZEL" in _ia._actualidad("título: GTA 5 vs GTA 6") and "WEAZEL" not in _ia._actualidad("un vídeo de mapas"),
           "a los jueces de GTA se les cuenta que Weazel es del juego")
